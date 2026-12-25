@@ -2,7 +2,7 @@
 
 [繁體中文](./README.md) | [English](./README.en.md) | **简体中文**
 
-[![Tests](https://github.com/pppan2003/empf-employer-payroll-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/pppan2003/empf-employer-payroll-mcp/actions/workflows/test.yml)
+[![Tests](https://github.com/pppan2003/empf-employer-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/pppan2003/empf-employer-mcp/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-brightgreen.svg)](#快速开始)
 

@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for contributing to `empf-employer-payroll-mcp`!
+Thank you for contributing to `empf-employer-mcp`!
 
 ## Hard Security & Compliance Rules
 
