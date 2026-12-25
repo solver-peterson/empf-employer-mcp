@@ -95,7 +95,7 @@ def evaluate_source_text(
 def fetch_url_text(url: str, *, timeout: int = 15) -> Tuple[Optional[int], Optional[str], Optional[str]]:
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "empf-employer-mcp-regulatory-watch/0.4 (+https://github.com/pppan2003/empf-employer-mcp)"},
+        headers={"User-Agent": "empf-employer-mcp-regulatory-watch/0.4 (+https://github.com/solver-peterson/empf-employer-mcp)"},
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:

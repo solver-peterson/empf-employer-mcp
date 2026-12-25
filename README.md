@@ -2,7 +2,7 @@
 
 **繁體中文** | [English](./README.en.md) | [简体中文](./README.zh-Hans.md)
 
-[![Tests](https://github.com/pppan2003/empf-employer-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/pppan2003/empf-employer-mcp/actions/workflows/test.yml)
+[![Tests](https://github.com/solver-peterson/empf-employer-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/solver-peterson/empf-employer-mcp/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-brightgreen.svg)](#快速開始)
 
