@@ -12,6 +12,16 @@ An open-source, **local-first, privacy-preserving** Hong Kong MPF **full employe
 
 ---
 
+## Three Ways to Connect (Choose by Your Workflow)
+
+| Mode | Best For | Convenience, Privacy & Updates |
+|---|---|---|
+| **Mode A: One-URL Remote MCP (Streamable HTTP)** | Bosses & HR asking MPF rules, calculations, and enrolment/termination deadlines with zero install | **Zero setup!** Paste one URL; maintainer controls instant regulatory updates. **Strictly exposes ONLY the 6 Zero-PII tools + 12 public guides** (local CSV tools are hard-blocked for PDPO). Ready for one-click free deployment on Vercel via [`api/mcp.py`](./api/mcp.py) & [`vercel.json`](./vercel.json), or run locally via `python3 -m empf_employer serve-http`. |
+| **Mode B: Local `uvx` MCP (Recommended for CSV Payroll Checks)** | HR/accounting teams validating local payroll CSVs & mapping official templates | No `git clone` needed — use [`mcp_config.uvx.example.json`](./mcp_config.uvx.example.json) (`uvx empf-employer-mcp@latest mcp`) to auto-pull the latest PyPI release while keeping all employee data **100% local** (includes offline 180-day statutory staleness warning). |
+| **Mode C: Local `git clone` MCP** | Developers or air-gapped environments | Paste the prompt below into your AI tool to auto-clone and configure [`mcp_config.example.json`](./mcp_config.example.json). |
+
+---
+
 ## One-Click AI Setup & Ready-to-Use Prompts (No Coding Required)
 
 ### Step 1: Paste this prompt into your AI assistant (Claude Code / Cursor / Codex / OpenCode / Antigravity)
@@ -113,7 +123,7 @@ python3 scripts/regulatory_watch.py --offline-audit
 
 ---
 
-## MCP Capabilities Exposed (`v0.4.0`)
+## MCP Capabilities Exposed (`v0.5.0`)
 
 Configure in Claude Desktop, Cursor, OpenCode, Codex, or Antigravity using [mcp_config.example.json](./mcp_config.example.json):
 

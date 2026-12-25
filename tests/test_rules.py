@@ -15,6 +15,7 @@ from empf_employer.rules import (
     evaluate_employee_termination,
     evaluate_new_hire_enrolment,
     evaluate_new_hire_holiday,
+    get_staleness_warning,
     next_contribution_due_date,
     parse_hkd,
     parse_iso_date,
@@ -195,6 +196,13 @@ class TestMPFRules(unittest.TestCase):
         self.assertEqual(parse_hkd("HK$ 12,345.675"), Decimal("12345.68"))
         self.assertIsNone(parse_hkd("NaN"))
         self.assertIsNone(parse_iso_date("2026-02-31"))
+
+    def test_staleness_warning_triggers_after_180_days(self) -> None:
+        self.assertIsNone(get_staleness_warning(today=date(2026, 12, 26), basis_as_of="2026-12-26"))
+        self.assertIsNone(get_staleness_warning(today=date(2027, 6, 24), basis_as_of="2026-12-26"))
+        warn = get_staleness_warning(today=date(2027, 7, 1), basis_as_of="2026-12-26")
+        self.assertIsNotNone(warn)
+        self.assertIn("empf-employer-mcp", warn or "")
 
 
 if __name__ == "__main__":

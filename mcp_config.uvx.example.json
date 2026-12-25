@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "empf-employer-mcp": {
+      "command": "uvx",
+      "args": ["empf-employer-mcp@latest", "mcp"]
+    }
+  }
+}

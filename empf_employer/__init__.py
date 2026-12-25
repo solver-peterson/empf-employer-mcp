@@ -15,7 +15,7 @@ Covers the full Hong Kong employer MPF compliance lifecycle locally:
 
 from __future__ import annotations
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 from .knowledge import (
     KnowledgeGuide,
@@ -45,6 +45,7 @@ from .rules import (
     OFFSETTING_TRANSITION_DATE,
     STATUTORY_BASIS_AS_OF,
     STATUTORY_RATE,
+    STATUTORY_STALENESS_THRESHOLD_DAYS,
     YEARLY_MAX_MANDATORY_CONTRIBUTION,
     YEARLY_MAX_RELEVANT_INCOME,
     YEARLY_MIN_RELEVANT_INCOME,
@@ -56,6 +57,7 @@ from .rules import (
     evaluate_employee_termination,
     evaluate_new_hire_enrolment,
     evaluate_new_hire_holiday,
+    get_staleness_warning,
     next_contribution_due_date,
     period_bounds,
     round_hkd,
@@ -64,6 +66,7 @@ from .rules import (
 __all__ = [
     "__version__",
     "STATUTORY_BASIS_AS_OF",
+    "STATUTORY_STALENESS_THRESHOLD_DAYS",
     "OFFSETTING_TRANSITION_DATE",
     "MIN_RELEVANT_INCOME",
     "MAX_RELEVANT_INCOME",
@@ -98,6 +101,7 @@ __all__ = [
     "evaluate_new_hire_holiday",
     "evaluate_new_hire_enrolment",
     "evaluate_employee_termination",
+    "get_staleness_warning",
     "next_contribution_due_date",
     "period_bounds",
 ]

@@ -18,6 +18,7 @@ from .mapper import (
     validate_mapping_profile,
 )
 from .mcp_server import main as run_mcp_server
+from .remote_http import serve_remote_http
 from .privacy import (
     atomic_write_text,
     check_overwrite_protection,
@@ -499,8 +500,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--limit", type=int, default=3, help="Max results (default: 3).")
     p_ask.set_defaults(func=_cmd_ask)
 
-    p_mcp = sub.add_parser("mcp", help="Start the zero-dependency JSON-RPC 2.0 stdio MCP server.")
+    p_mcp = sub.add_parser("mcp", help="Start the zero-dependency JSON-RPC 2.0 stdio MCP server (all 12 tools).")
     p_mcp.set_defaults(func=lambda _args: run_mcp_server())
+
+    p_http = sub.add_parser(
+        "serve-http",
+        help="Start the Zero-PII Streamable HTTP Remote MCP server (6 stateless tools + 12 resources).",
+    )
+    p_http.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
+    p_http.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765).")
+    p_http.set_defaults(func=lambda a: serve_remote_http(host=a.host, port=a.port))
 
     return parser
 

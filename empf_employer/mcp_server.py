@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Collection, Dict, List, Optional
 
 from . import __version__
 from .knowledge import (
@@ -44,6 +44,7 @@ from .rules import (
     calculate_mpf_by_regime,
     evaluate_employee_termination,
     evaluate_new_hire_enrolment,
+    get_staleness_warning,
     parse_hkd,
     parse_iso_date,
     parse_period,
@@ -429,6 +430,11 @@ def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
     except ValueError as exc:
         return _text_result({"ok": False, "error": str(exc)}, is_error=True)
 
+    stale_warn = get_staleness_warning()
+    notes_list = list(result.notes)
+    if stale_warn:
+        notes_list.append(stale_warn)
+
     payload: Dict[str, Any] = {
         "ok": True,
         "regime": result.regime,
@@ -438,8 +444,9 @@ def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
         "employee_mandatory_hkd": f"{result.employee_mandatory:.2f}",
         "total_mandatory_hkd": f"{result.total_mandatory:.2f}",
         "statutory_basis_as_of": result.statutory_basis_as_of,
+        "staleness_warning": stale_warn,
         "official_sources": list(result.official_sources),
-        "notes": list(result.notes),
+        "notes": notes_list,
     }
     if result.holiday is not None:
         payload["holiday_evaluation"] = {
@@ -508,6 +515,7 @@ def _call_check_new_hire_enrolment(args: Dict[str, Any]) -> Dict[str, Any]:
         "checklist": list(ev.checklist),
         "official_sources": list(ev.official_sources),
         "statutory_basis_as_of": ev.statutory_basis_as_of,
+        "staleness_warning": get_staleness_warning(),
     }
     if ev.holiday is not None:
         payload["holiday_evaluation"] = {
@@ -562,6 +570,7 @@ def _call_check_employee_termination(args: Dict[str, Any]) -> Dict[str, Any]:
             "checklist": list(ev.checklist),
             "official_sources": list(ev.official_sources),
             "statutory_basis_as_of": ev.statutory_basis_as_of,
+            "staleness_warning": get_staleness_warning(),
         }
     )
 
@@ -873,8 +882,17 @@ _TOOL_HANDLERS: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {
 }
 
 
-def handle_request(req: Any) -> Optional[Dict[str, Any]]:
-    """Process a single JSON-RPC 2.0 request dict; return response dict or None for notifications."""
+def handle_request(
+    req: Any,
+    *,
+    allowed_tools: Optional[Collection[str]] = None,
+    server_name: str = SERVER_NAME,
+) -> Optional[Dict[str, Any]]:
+    """Process a single JSON-RPC 2.0 request dict; return response dict or None for notifications.
+
+    When allowed_tools is provided (e.g. for the Zero-PII Remote HTTP server), tools/list
+    exposes only those tools and tools/call strictly rejects any tool outside the allowlist.
+    """
     if not isinstance(req, dict):
         return {
             "jsonrpc": "2.0",
@@ -919,7 +937,7 @@ def handle_request(req: Any) -> Optional[Dict[str, Any]]:
             "result": {
                 "protocolVersion": negotiated,
                 "capabilities": {"tools": {}, "resources": {}},
-                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "serverInfo": {"name": server_name, "version": SERVER_VERSION},
             },
         }
 
@@ -973,7 +991,12 @@ def handle_request(req: Any) -> Optional[Dict[str, Any]]:
         }
 
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+        visible_tools = (
+            [t for t in TOOLS if t["name"] in allowed_tools]
+            if allowed_tools is not None
+            else TOOLS
+        )
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": visible_tools}}
 
     if method == "tools/call":
         name = params.get("name")
@@ -985,6 +1008,24 @@ def handle_request(req: Any) -> Optional[Dict[str, Any]]:
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "error": {"code": -32602, "message": "Invalid tools/call parameters"},
+            }
+        if allowed_tools is not None and name not in allowed_tools:
+            if name in _TOOL_HANDLERS:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {
+                        "code": -32602,
+                        "message": (
+                            f"Tool '{name}' is local-only for privacy (PDPO). "
+                            "Use the local stdio/uvx MCP server for CSV files."
+                        ),
+                    },
+                }
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": f"Unknown tool: {name}"},
             }
         handler = _TOOL_HANDLERS.get(name)
         if handler is None:

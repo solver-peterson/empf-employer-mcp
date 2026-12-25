@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "empf-employer-mcp"
-version = "0.4.0"
-description = "Local-first, zero-dependency Hong Kong MPF employer lifecycle toolkit & MCP server (enrolment, contributions, termination, CSV template mapping, offline MPFA/Labour Dept knowledge base)."
+version = "0.5.0"
+description = "Local-first, zero-dependency Hong Kong MPF employer lifecycle toolkit & MCP server (enrolment, 5 statutory regimes, termination/offsetting, Bulk Upload CSV mapping, offline MPFA/Labour Dept KB, and Zero-PII Streamable HTTP remote endpoint)."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.9"
 authors = [
-  { name = "empf-employer-mcp contributors" }
+  { name = "Peterson (solver-peterson)" }
 ]
 keywords = ["hk-mpf", "empf", "employer", "payroll", "mcp", "hong-kong", "compliance"]
 classifiers = [
@@ -25,6 +25,11 @@ classifiers = [
   "Topic :: Office/Business :: Financial :: Accounting",
 ]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/solver-peterson/empf-employer-mcp"
+Repository = "https://github.com/solver-peterson/empf-employer-mcp"
+Issues = "https://github.com/solver-peterson/empf-employer-mcp/issues"
 
 [project.scripts]
 empf-employer = "empf_employer.cli:main"

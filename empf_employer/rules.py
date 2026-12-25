@@ -21,6 +21,7 @@ from .models import (
 )
 
 STATUTORY_BASIS_AS_OF = "2026-12-26"
+STATUTORY_STALENESS_THRESHOLD_DAYS = 180
 
 # Cap. 485 Schedules 2 & 3 (Monthly Regular Employees)
 MIN_RELEVANT_INCOME = Decimal("7100.00")
@@ -75,6 +76,27 @@ URL_MPFA_EMPLOYER_FAQ = "https://www.mpfa.org.hk/en/info-centre/faq/employer/mpf
 URL_LABOUR_ABOLITION = "https://www.op.labour.gov.hk/en/what-is-abolition.html"
 URL_CAP485 = "https://www.elegislation.gov.hk/hk/cap485"
 URL_CAP57 = "https://www.elegislation.gov.hk/hk/cap57"
+
+
+def get_staleness_warning(
+    *,
+    today: Optional[date] = None,
+    basis_as_of: str = STATUTORY_BASIS_AS_OF,
+    max_age_days: int = STATUTORY_STALENESS_THRESHOLD_DAYS,
+) -> Optional[str]:
+    """Return an offline advisory warning if the embedded statutory basis is older than max_age_days."""
+    ref_day = today or date.today()
+    try:
+        basis_dt = date.fromisoformat(basis_as_of)
+    except ValueError:
+        return "Unable to verify statutory basis date; check latest MPFA announcements before filing."
+    age_days = (ref_day - basis_dt).days
+    if age_days > max_age_days:
+        return (
+            f"Local statutory basis date ({basis_as_of}) is {age_days} days old (>{max_age_days} days). "
+            "Please update empf-employer-mcp and verify current MPFA / Cap. 485 limits before filing."
+        )
+    return None
 
 
 def round_hkd(amount: Decimal) -> Decimal:

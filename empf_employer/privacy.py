@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from .models import MappingResult, TemplateInspection, ValidationReport
-from .rules import next_contribution_due_date, round_hkd
+from .rules import (
+    STATUTORY_BASIS_AS_OF,
+    get_staleness_warning,
+    next_contribution_due_date,
+    round_hkd,
+)
 
 # Characters that spreadsheet tools may interpret as executable formulas.
 _FORMULA_PREFIXES = ("=", "+", "@", "\t", "\r")
@@ -94,6 +99,8 @@ def serialize_validation_report(
         "resolved_columns": dict(sorted(report.resolved_headers.items())),
         "totals_hkd": totals,
         "issue_counts_by_code": issue_code_counts,
+        "statutory_basis_as_of": STATUTORY_BASIS_AS_OF,
+        "staleness_warning": get_staleness_warning(),
         "anonymized": anonymize,
     }
 

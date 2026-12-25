@@ -2,7 +2,7 @@
 name: empf-employer-mcp
 description: Full-lifecycle Hong Kong MPF employer compliance assistant & local-first MCP toolkit covering new-hire 60-day enrolment & regime routing, exact Decimal calculations across 5 official MPF regimes (regular monthly/non-monthly, self-employed monthly/yearly, Industry Scheme casual daily scale), employee termination & 1 May 2025 offsetting checks, privacy-preserving Bulk Upload CSV validation & template mapping, and a source-pinned offline MPFA/Labour Dept knowledge base.
 metadata:
-  version: 0.4.0
+  version: 0.5.0
   license: MIT
 ---
 

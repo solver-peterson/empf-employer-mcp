@@ -26,6 +26,7 @@ from .rules import (
     URL_MPFA_INDUSTRY,
     URL_MPFA_OFFSETTING,
     URL_MPFA_SEP,
+    get_staleness_warning,
 )
 
 URL_EMPF_BULK = "https://www.empf.org.hk/system-integration/hrsystem_payroll_integration?language_id=1"
@@ -888,6 +889,7 @@ def search_employer_knowledge(query: str, *, limit: int = 3) -> Dict[str, Any]:
         "ok": True,
         "query": query.strip(),
         "statutory_basis_as_of": STATUTORY_BASIS_AS_OF,
+        "staleness_warning": get_staleness_warning(),
         "disclaimer": "Reference guidance only — verify latest MPFA, Labour Department, and Cap. 485/57 announcements before filing.",
         "match_count": len(top),
         "matches": [
