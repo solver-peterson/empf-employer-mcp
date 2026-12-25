@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/mcp/employer", "destination": "/api/mcp" },
     { "source": "/mcp", "destination": "/api/mcp" },
     { "source": "/", "destination": "/api/mcp" }
   ]

@@ -16,7 +16,7 @@
 
 | 方式 | 適合對象 | 特色與更新控制 |
 |---|---|---|
-| **方式 A：雲端一條網址（Remote Streamable HTTP）** | 一般老闆／HR 想零安裝問 MPF 規則、計供款、查入職／離職死線 | **最簡單！** 貼網址即用；由維護者統一即時更新法規。**僅開放 6 個零 PII 工具 + 12 份知識庫**（嚴禁上載 CSV，零私隱風險）。本 repo 已內建免依賴 [`api/mcp.py`](./api/mcp.py) 與 [`vercel.json`](./vercel.json)，可直接匯入 Vercel 免費部署，或本機執行 `python3 -m empf_employer serve-http`。 |
+| **方式 A：雲端一條網址（Remote Streamable HTTP）** | 一般老闆／HR 想零安裝問 MPF 規則、計供款、查入職／離職死線 | **最簡單！** 貼網址即用；由維護者統一即時更新法規。**僅開放 6 個零 PII 工具 + 12 份知識庫**（嚴禁上載 CSV，零私隱風險）。<br>• 公開端點（香港區 Cloud Run）：`https://empf-employer-mcp-910834253091.asia-east2.run.app/mcp/employer`<br>• 亦可自行用 [`Dockerfile`](./Dockerfile) 部署至 Google Cloud Run，或用 [`api/mcp.py`](./api/mcp.py) 部署至 Vercel，或本機執行 `python3 -m empf_employer serve-http`。 |
 | **方式 B：本機一行 `uvx`（推薦給需對數 CSV 的 HR）** | 需本機檢核薪資 CSV 與映射積金易範本 | 免 `git clone`，設定檔用 [`mcp_config.uvx.example.json`](./mcp_config.uvx.example.json)（`uvx empf-employer-mcp@latest mcp`），每次啟動自動拉取 PyPI 最新版，且 **100% 在本機執行、零私隱外洩**（附超過 180 日法例時效提醒）。 |
 | **方式 C：本機 `git clone`** | 開發者或完全離線環境 | 複製下方 Prompt 交給 AI 工具自動 clone 並接上 [`mcp_config.example.json`](./mcp_config.example.json)。 |
 

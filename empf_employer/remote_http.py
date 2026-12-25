@@ -10,6 +10,7 @@ Designed for one-URL cloud hosting (e.g., Vercel serverless `api/mcp.py` or loca
 from __future__ import annotations
 
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -58,7 +59,8 @@ def get_remote_health_payload() -> Dict[str, Any]:
         "version": __version__,
         "mode": "remote_zero_pii_streamable_http",
         "protocol_version": DEFAULT_PROTOCOL_VERSION,
-        "endpoint": "/mcp",
+        "endpoints": ["/mcp/employer", "/mcp"],
+        "repository": "https://github.com/solver-peterson/empf-employer-mcp",
         "statutory_basis_as_of": STATUTORY_BASIS_AS_OF,
         "staleness_warning": get_staleness_warning(),
         "tools_count": len(REMOTE_ZERO_PII_TOOL_NAMES),
@@ -183,11 +185,18 @@ def create_http_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHT
     return ThreadingHTTPServer((host, port), RemoteMCPHTTPRequestHandler)
 
 
-def serve_remote_http(host: str = "127.0.0.1", port: int = 8765) -> int:
-    """Run the Zero-PII Streamable HTTP MCP server until interrupted."""
-    server = create_http_server(host=host, port=port)
+def serve_remote_http(host: str = "127.0.0.1", port: Optional[int] = None) -> int:
+    """Run the Zero-PII Streamable HTTP MCP server until interrupted.
+
+    Respects the PORT environment variable (Cloud Run standard) when port is omitted.
+    """
+    resolved_port = port if port is not None else int(os.environ.get("PORT", "8765"))
+    server = create_http_server(host=host, port=resolved_port)
     actual_host, actual_port = server.server_address[:2]
-    print(f"{REMOTE_SERVER_NAME} v{__version__} listening on http://{actual_host}:{actual_port}/mcp", flush=True)
+    print(
+        f"{REMOTE_SERVER_NAME} v{__version__} listening on http://{actual_host}:{actual_port}/mcp/employer",
+        flush=True,
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:

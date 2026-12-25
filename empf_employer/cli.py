@@ -508,7 +508,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Start the Zero-PII Streamable HTTP Remote MCP server (6 stateless tools + 12 resources).",
     )
     p_http.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
-    p_http.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765).")
+    p_http.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Bind port (default: $PORT env var or 8765).",
+    )
     p_http.set_defaults(func=lambda a: serve_remote_http(host=a.host, port=a.port))
 
     return parser

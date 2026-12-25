@@ -112,11 +112,12 @@ class TestRemoteHTTPMCP(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            url = f"http://127.0.0.1:{port}/mcp"
+            url = f"http://127.0.0.1:{port}/mcp/employer"
             with urllib.request.urlopen(url, timeout=5) as resp:
                 self.assertEqual(resp.status, 200)
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["tools_count"], 6)
+                self.assertIn("/mcp/employer", health["endpoints"])
 
             req_body = json.dumps(
                 {
