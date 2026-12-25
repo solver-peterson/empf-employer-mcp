@@ -1,0 +1,46 @@
+{
+  "profile_name": "fictional-demo-template",
+  "template_version": "demo-0.3",
+  "description": "FICTIONAL EXAMPLE ONLY — NOT an official eMPF template. Replace with your own blank official template headers stored locally outside public Git repos.",
+  "encoding": "utf-8-sig",
+  "delimiter": ",",
+  "header_row_index": 1,
+  "preserve_preamble_rows": false,
+  "date_format": "%d/%m/%Y",
+  "amount_format": "plain",
+  "zero_ee_as_blank_for_statuses": ["N"],
+  "zero_ee_as_blank_below_min_income": false,
+  "field_map": {
+    "status": "Demo Record Type",
+    "employee_ref": "Demo Staff Ref",
+    "period_start_date": "Demo Period Start",
+    "period_end_date": "Demo Period End",
+    "start_date": "Demo Join Date",
+    "termination_date": "Demo Exit Date",
+    "relevant_income_hkd": "Demo Relevant Income",
+    "effective_er_mandatory_hkd": "Demo ERMC",
+    "effective_ee_mandatory_hkd": "Demo EEMC",
+    "er_voluntary_hkd": "Demo ERVC",
+    "ee_voluntary_hkd": "Demo EEVC"
+  },
+  "status_map": {
+    "N": "NEW",
+    "E": "EXISTING",
+    "T": "TERMINATED"
+  },
+  "static_columns": {
+    "Demo Batch Note": "FICTIONAL_DEMO"
+  },
+  "required_target_columns": [
+    "Demo Record Type",
+    "Demo Staff Ref",
+    "Demo Relevant Income",
+    "Demo ERMC"
+  ],
+  "blank_fields_required_from_user": [
+    "Demo Manual Review Note"
+  ],
+  "notes": [
+    "Keep real employer account IDs and official downloaded templates strictly outside public Git repositories."
+  ]
+}

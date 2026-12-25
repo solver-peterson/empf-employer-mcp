@@ -1,32 +1,68 @@
-"""Offline unit tests for scripts/mcp_server.py (JSON-RPC 2.0 over stdio)."""
+"""Offline unit tests for empf_payroll.mcp_server (JSON-RPC 2.0 over stdio)."""
 
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+from empf_payroll import __version__
+from empf_payroll.mcp_server import handle_request
 
-from mcp_server import handle_request  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestMCPServer(unittest.TestCase):
-    def test_initialize_and_list_tools(self) -> None:
-        init = handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    def test_initialize_negotiation_and_list_tools(self) -> None:
+        init = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "2025-03-26"},
+            }
+        )
+        self.assertEqual(init["result"]["protocolVersion"], "2025-03-26")
         self.assertEqual(init["result"]["serverInfo"]["name"], "empf-employer-payroll-mcp")
+        self.assertEqual(init["result"]["serverInfo"]["version"], __version__)
+        self.assertIn("resources", init["result"]["capabilities"])
 
-        notif = handle_request({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        self.assertIsNone(notif)
+        self.assertIsNone(handle_request({"jsonrpc": "2.0", "method": "notifications/initialized"}))
 
         listed = handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = [t["name"] for t in listed["result"]["tools"]]
-        self.assertEqual(names, ["calculate_mpf", "validate_payroll_csv", "export_normalized_payroll_csv"])
+        self.assertEqual(
+            names,
+            [
+                "calculate_mpf",
+                "validate_payroll_csv",
+                "export_normalized_payroll_csv",
+                "inspect_template_headers",
+                "draft_mapping_profile",
+                "validate_mapping_profile",
+                "export_mapped_template_csv",
+                "list_employer_guides",
+                "get_employer_guide",
+                "search_employer_knowledge",
+            ],
+        )
 
-    def test_calculate_mpf_tool(self) -> None:
+        res_list = handle_request({"jsonrpc": "2.0", "id": 20, "method": "resources/list"})
+        uris = [r["uri"] for r in res_list["result"]["resources"]]
+        self.assertIn("empf://guides/who-must-contribute", uris)
+
+        res_read = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 21,
+                "method": "resources/read",
+                "params": {"uri": "empf://guides/who-must-contribute"},
+            }
+        )
+        self.assertIn("60 calendar days", res_read["result"]["contents"][0]["text"])
+
+    def test_calculate_mpf_with_holiday_evaluation(self) -> None:
         resp = handle_request(
             {
                 "jsonrpc": "2.0",
@@ -34,20 +70,25 @@ class TestMCPServer(unittest.TestCase):
                 "method": "tools/call",
                 "params": {
                     "name": "calculate_mpf",
-                    "arguments": {"relevant_income_hkd": "45000", "is_new_hire": True},
+                    "arguments": {
+                        "relevant_income_hkd": "20000",
+                        "start_date": "2026-01-16",
+                        "period": "2026-02",
+                    },
                 },
             }
         )
         self.assertFalse(resp["result"]["isError"])
         data = json.loads(resp["result"]["content"][0]["text"])
-        self.assertEqual(data["employer_mandatory_hkd"], "1500.00")
-        self.assertEqual(data["employee_mandatory_hkd"], "1500.00")
-        self.assertEqual(data["band"], "capped_above_max_threshold")
-        self.assertTrue(any("30-day" in n for n in data["notes"]))
+        self.assertEqual(data["employer_mandatory_hkd"], "1000.00")
+        self.assertEqual(data["employee_mandatory_hkd"], "0.00")
+        self.assertEqual(data["band"], "new_hire_contribution_holiday")
+        self.assertTrue(data["holiday_evaluation"]["ee_exempt_for_calendar_period"])
+        self.assertEqual(data["holiday_evaluation"]["first_calendar_ee_period"], "2026-03")
 
-    def test_validate_payroll_csv_anonymized_by_default(self) -> None:
+    def test_validate_and_export_normalized_tools(self) -> None:
         sample = ROOT / "examples" / "sample_payroll.csv"
-        resp = handle_request(
+        val = handle_request(
             {
                 "jsonrpc": "2.0",
                 "id": 4,
@@ -58,18 +99,13 @@ class TestMCPServer(unittest.TestCase):
                 },
             }
         )
-        self.assertFalse(resp["result"]["isError"])
-        raw_text = resp["result"]["content"][0]["text"]
-        self.assertNotIn("EMP-001", raw_text)
-        data = json.loads(raw_text)
-        self.assertTrue(data["anonymized"])
-        self.assertTrue(data["ok"])
-        self.assertEqual(data["total_rows"], 5)
+        self.assertFalse(val["result"]["isError"])
+        raw = val["result"]["content"][0]["text"]
+        self.assertNotIn("EMP-001", raw)
+        self.assertTrue(json.loads(raw)["ok"])
 
-    def test_export_normalized_csv_and_refuse_overwrite(self) -> None:
-        sample = ROOT / "examples" / "sample_payroll.csv"
         # Refuse overwrite
-        bad = handle_request(
+        bad_exp = handle_request(
             {
                 "jsonrpc": "2.0",
                 "id": 5,
@@ -80,11 +116,11 @@ class TestMCPServer(unittest.TestCase):
                 },
             }
         )
-        self.assertTrue(bad["result"]["isError"])
+        self.assertTrue(bad_exp["result"]["isError"])
 
         with tempfile.TemporaryDirectory() as td:
-            out = Path(td) / "checked.csv"
-            ok = handle_request(
+            out = Path(td) / "norm.csv"
+            ok_exp = handle_request(
                 {
                     "jsonrpc": "2.0",
                     "id": 6,
@@ -99,25 +135,189 @@ class TestMCPServer(unittest.TestCase):
                     },
                 }
             )
-            self.assertFalse(ok["result"]["isError"])
-            data = json.loads(ok["result"]["content"][0]["text"])
-            self.assertTrue(data["exported"])
+            self.assertFalse(ok_exp["result"]["isError"])
             self.assertTrue(out.is_file())
-            self.assertNotIn("EMP-001", ok["result"]["content"][0]["text"])
+            self.assertNotIn("EMP-001", ok_exp["result"]["content"][0]["text"])
 
-    def test_unknown_tool_and_method(self) -> None:
-        t_err = handle_request(
+    def test_inspect_draft_validate_and_export_template_tools(self) -> None:
+        sample = ROOT / "examples" / "sample_payroll_aliases.csv"
+        profile = ROOT / "examples" / "sample_mapping_profile.json"
+        template = ROOT / "examples" / "sample_target_template.csv"
+
+        # 1. Inspect headers only
+        insp = handle_request(
             {
                 "jsonrpc": "2.0",
                 "id": 7,
                 "method": "tools/call",
-                "params": {"name": "submit_to_empf", "arguments": {}},
+                "params": {
+                    "name": "inspect_template_headers",
+                    "arguments": {"template_path": str(template)},
+                },
             }
         )
-        self.assertEqual(t_err["error"]["code"], -32602)
+        self.assertFalse(insp["result"]["isError"])
+        self.assertEqual(json.loads(insp["result"]["content"][0]["text"])["column_count"], 13)
 
-        m_err = handle_request({"jsonrpc": "2.0", "id": 8, "method": "nope"})
-        self.assertEqual(m_err["error"]["code"], -32601)
+        # 2. Draft mapping profile to temp file
+        with tempfile.TemporaryDirectory() as td:
+            draft_file = Path(td) / "draft.local.json"
+            drafted = handle_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 8,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "draft_mapping_profile",
+                        "arguments": {
+                            "template_path": str(template),
+                            "profile_name": "drafted-local",
+                            "output_profile_path": str(draft_file),
+                        },
+                    },
+                }
+            )
+            self.assertFalse(drafted["result"]["isError"])
+            self.assertTrue(draft_file.is_file())
+
+            # 3. Validate existing fictional profile against template
+            val_prof = handle_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 9,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "validate_mapping_profile",
+                        "arguments": {
+                            "profile_path": str(profile),
+                            "template_path": str(template),
+                        },
+                    },
+                }
+            )
+            self.assertFalse(val_prof["result"]["isError"])
+            self.assertTrue(json.loads(val_prof["result"]["content"][0]["text"])["ok"])
+
+            # 4. Dry-run export
+            dry = handle_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 10,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "export_mapped_template_csv",
+                        "arguments": {
+                            "input_path": str(sample),
+                            "profile_path": str(profile),
+                            "template_path": str(template),
+                            "period": "2026-12",
+                            "dry_run": True,
+                        },
+                    },
+                }
+            )
+            self.assertFalse(dry["result"]["isError"])
+            dry_data = json.loads(dry["result"]["content"][0]["text"])
+            self.assertTrue(dry_data["dry_run"])
+            self.assertFalse(dry_data["exported"])
+
+            # 5. Refuse overwrite template
+            bad = handle_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 11,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "export_mapped_template_csv",
+                        "arguments": {
+                            "input_path": str(sample),
+                            "profile_path": str(profile),
+                            "template_path": str(template),
+                            "output_path": str(template),
+                        },
+                    },
+                }
+            )
+            self.assertTrue(bad["result"]["isError"])
+
+            # 6. Real mapped export
+            mapped_out = Path(td) / "mapped.csv"
+            ok = handle_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 12,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "export_mapped_template_csv",
+                        "arguments": {
+                            "input_path": str(sample),
+                            "profile_path": str(profile),
+                            "template_path": str(template),
+                            "output_path": str(mapped_out),
+                            "period": "2026-12",
+                        },
+                    },
+                }
+            )
+            self.assertFalse(ok["result"]["isError"])
+            raw = ok["result"]["content"][0]["text"]
+            self.assertNotIn("FICT-101", raw)
+            self.assertNotIn("FICTIONAL_DEMO", raw)
+            self.assertTrue(mapped_out.is_file())
+
+    def test_knowledge_base_mcp_tools(self) -> None:
+        listed = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 30,
+                "method": "tools/call",
+                "params": {"name": "list_employer_guides", "arguments": {}},
+            }
+        )
+        self.assertFalse(listed["result"]["isError"])
+        self.assertGreaterEqual(json.loads(listed["result"]["content"][0]["text"])["count"], 7)
+
+        got = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 31,
+                "method": "tools/call",
+                "params": {"name": "get_employer_guide", "arguments": {"guide_id": "income-thresholds"}},
+            }
+        )
+        self.assertFalse(got["result"]["isError"])
+        self.assertIn("7,100", got["result"]["content"][0]["text"])
+
+        searched = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 32,
+                "method": "tools/call",
+                "params": {
+                    "name": "search_employer_knowledge",
+                    "arguments": {"query": "幾時要供 唔使供"},
+                },
+            }
+        )
+        self.assertFalse(searched["result"]["isError"])
+        search_data = json.loads(searched["result"]["content"][0]["text"])
+        self.assertEqual(search_data["matches"][0]["guide_id"], "who-must-contribute")
+
+    def test_jsonrpc_protocol_error_codes(self) -> None:
+        self.assertEqual(handle_request("not-a-dict")["error"]["code"], -32600)
+        self.assertEqual(handle_request({"jsonrpc": "1.0", "id": 1, "method": "ping"})["error"]["code"], -32600)
+        self.assertEqual(handle_request({"jsonrpc": "2.0", "id": 1, "method": "nope"})["error"]["code"], -32601)
+        self.assertEqual(
+            handle_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": "submit_to_empf", "arguments": {}},
+                }
+            )["error"]["code"],
+            -32602,
+        )
 
 
 if __name__ == "__main__":

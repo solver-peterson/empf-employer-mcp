@@ -5,6 +5,9 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+*.egg-info/
+build/
+dist/
 
 # OS / Editor
 .DS_Store
@@ -20,10 +23,17 @@ venv/
 
 # Private / Real Payroll & Gated Specs (NEVER commit to public repo)
 *.xlsx
+*.xlsm
 *.xls
 *.har
 *.local.csv
+*.local.json
 specs/private/
+profiles/private/
+templates/private/
 data/
 output/
 !examples/sample_payroll.csv
+!examples/sample_payroll_aliases.csv
+!examples/sample_target_template.csv
+!examples/sample_mapping_profile.json
