@@ -1,4 +1,4 @@
-"""Allow running `python3 -m empf_payroll ...` directly from repo root without installation."""
+"""Allow running `python3 -m empf_employer ...` directly from repo root without installation."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Offline unit tests for empf_payroll.mapper."""
+"""Offline unit tests for empf_employer.mapper."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from empf_payroll.mapper import (
+from empf_employer.mapper import (
     TemplateMappingError,
     draft_mapping_profile,
     inspect_csv_template,
@@ -17,8 +17,8 @@ from empf_payroll.mapper import (
     profile_from_dict,
     validate_mapping_profile,
 )
-from empf_payroll.privacy import serialize_mapping_result, serialize_template_inspection
-from empf_payroll.validator import validate_csv
+from empf_employer.privacy import serialize_mapping_result, serialize_template_inspection
+from empf_employer.validator import validate_csv
 
 ROOT = Path(__file__).resolve().parents[1]
 

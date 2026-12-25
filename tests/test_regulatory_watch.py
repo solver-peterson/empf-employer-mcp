@@ -36,7 +36,7 @@ class TestRegulatoryWatch(unittest.TestCase):
             "url": "https://www.mpfa.org.hk/test",
             "last_verified": "2026-01-01",
             "expected_markers": ["7,100", "30,000"],
-            "linked_modules": ["empf_payroll/rules.py"],
+            "linked_modules": ["empf_employer/rules.py"],
         }
         ev = evaluate_source_text(
             sample_source,

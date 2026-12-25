@@ -1,4 +1,4 @@
-"""Offline unit tests for empf_payroll.validator and empf_payroll.privacy."""
+"""Offline unit tests for empf_employer.validator and empf_employer.privacy."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
-from empf_payroll.privacy import serialize_validation_report
-from empf_payroll.validator import validate_csv, write_normalized_csv
+from empf_employer.privacy import serialize_validation_report
+from empf_employer.validator import validate_csv, write_normalized_csv
 
 ROOT = Path(__file__).resolve().parents[1]
 

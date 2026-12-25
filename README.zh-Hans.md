@@ -33,24 +33,24 @@
 
 ```bash
 # 1. 新员工 60 日登记截止日与资格检查
-python3 -m empf_payroll enrol-check --start-date 2026-01-16 --as-of-date 2026-03-10 --period 2026-02
+python3 -m empf_employer enrol-check --start-date 2026-01-16 --as-of-date 2026-03-10 --period 2026-02
 
 # 2. 五种法定制度试算
-python3 -m empf_payroll calc --income 20000 --start-date 2026-01-16 --period 2026-02
-python3 -m empf_payroll calc --income 400000 --regime self_employed_yearly
-python3 -m empf_payroll calc --income 5000 --regime casual_industry --working-days 5
-python3 -m empf_payroll calc --income 9000 --regime regular_non_monthly --wage-period-days 7
+python3 -m empf_employer calc --income 20000 --start-date 2026-01-16 --period 2026-02
+python3 -m empf_employer calc --income 400000 --regime self_employed_yearly
+python3 -m empf_employer calc --income 5000 --regime casual_industry --working-days 5
+python3 -m empf_employer calc --income 9000 --regime regular_non_monthly --wage-period-days 7
 
 # 3. 员工离职申报截止日与 2025/05/01 取消对冲分段判断
-python3 -m empf_payroll termination-check --start-date 2022-01-01 --termination-date 2026-12-20
+python3 -m empf_employer termination-check --start-date 2022-01-01 --termination-date 2026-12-20
 
 # 4. 查询锁定官方来源的离线雇主知识库
-python3 -m empf_payroll ask "老板 董事袍金 自雇"
-python3 -m empf_payroll guides --id supported-schemes-and-scope
+python3 -m empf_employer ask "老板 董事袍金 自雇"
+python3 -m empf_employer guides --id supported-schemes-and-scope
 
 # 5. 本地校验薪资 CSV 并预演模板映射（输出匿名摘要）
-python3 -m empf_payroll validate --input examples/sample_payroll_aliases.csv --period 2026-12
-python3 -m empf_payroll map \
+python3 -m empf_employer validate --input examples/sample_payroll_aliases.csv --period 2026-12
+python3 -m empf_employer map \
   --input examples/sample_payroll_aliases.csv \
   --profile examples/sample_mapping_profile.json \
   --template examples/sample_target_template.csv \
@@ -58,7 +58,7 @@ python3 -m empf_payroll map \
   --dry-run
 
 # 6. 启动零依赖 JSON-RPC 2.0 stdio MCP Server（12 个工具 + 12 份 Resources）
-python3 -m empf_payroll.mcp_server
+python3 -m empf_employer.mcp_server
 
 # 7. 运行完整离线测试与监测清单审计
 python3 -m unittest discover -s tests -p 'test_*.py' -v

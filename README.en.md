@@ -52,24 +52,24 @@ Requires only **Python 3.9+** with **zero third-party dependencies**:
 
 ```bash
 # 1. Check new-hire 60-day enrolment deadline & 30-day holiday
-python3 -m empf_payroll enrol-check --start-date 2026-01-16 --as-of-date 2026-03-10 --period 2026-02
+python3 -m empf_employer enrol-check --start-date 2026-01-16 --as-of-date 2026-03-10 --period 2026-02
 
 # 2. Calculate across all 5 statutory regimes
-python3 -m empf_payroll calc --income 20000 --start-date 2026-01-16 --period 2026-02
-python3 -m empf_payroll calc --income 400000 --regime self_employed_yearly
-python3 -m empf_payroll calc --income 5000 --regime casual_industry --working-days 5
-python3 -m empf_payroll calc --income 9000 --regime regular_non_monthly --wage-period-days 7
+python3 -m empf_employer calc --income 20000 --start-date 2026-01-16 --period 2026-02
+python3 -m empf_employer calc --income 400000 --regime self_employed_yearly
+python3 -m empf_employer calc --income 5000 --regime casual_industry --working-days 5
+python3 -m empf_employer calc --income 9000 --regime regular_non_monthly --wage-period-days 7
 
 # 3. Check employee termination deadline & 1 May 2025 offsetting transition
-python3 -m empf_payroll termination-check --start-date 2022-01-01 --termination-date 2026-12-20
+python3 -m empf_employer termination-check --start-date 2022-01-01 --termination-date 2026-12-20
 
 # 4. Ask the source-pinned offline Employer Knowledge Base
-python3 -m empf_payroll ask "老闆 董事袍金 自僱"
-python3 -m empf_payroll guides --id supported-schemes-and-scope
+python3 -m empf_employer ask "老闆 董事袍金 自僱"
+python3 -m empf_employer guides --id supported-schemes-and-scope
 
 # 5. Validate local payroll CSV & map into a blank CSV template (anonymized output)
-python3 -m empf_payroll validate --input examples/sample_payroll_aliases.csv --period 2026-12
-python3 -m empf_payroll map \
+python3 -m empf_employer validate --input examples/sample_payroll_aliases.csv --period 2026-12
+python3 -m empf_employer map \
   --input examples/sample_payroll_aliases.csv \
   --profile examples/sample_mapping_profile.json \
   --template examples/sample_target_template.csv \
@@ -77,7 +77,7 @@ python3 -m empf_payroll map \
   --dry-run
 
 # 6. Start the zero-dependency JSON-RPC 2.0 stdio MCP server (12 tools + 12 resources)
-python3 -m empf_payroll.mcp_server
+python3 -m empf_employer.mcp_server
 
 # 7. Run all offline unit tests & watchlist audit
 python3 -m unittest discover -s tests -p 'test_*.py' -v

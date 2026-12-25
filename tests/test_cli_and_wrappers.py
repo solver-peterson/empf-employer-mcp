@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from empf_payroll.adapters import LocalBulkUploadAdapter, PayrollPreparationAdapter
+from empf_employer.adapters import LocalBulkUploadAdapter, PayrollPreparationAdapter
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,7 +27,7 @@ class TestCLIAndAdapters(unittest.TestCase):
     def test_module_cli_calc_and_validate(self) -> None:
         proc = self._run_py(
             "-m",
-            "empf_payroll",
+            "empf_employer",
             "calc",
             "--income",
             "45000",
@@ -43,7 +43,7 @@ class TestCLIAndAdapters(unittest.TestCase):
 
         val = self._run_py(
             "-m",
-            "empf_payroll",
+            "empf_employer",
             "validate",
             "--input",
             "examples/sample_payroll.csv",
@@ -54,22 +54,22 @@ class TestCLIAndAdapters(unittest.TestCase):
         self.assertNotIn("EMP-001", val.stdout)
         self.assertTrue(json.loads(val.stdout)["ok"])
 
-        ask = self._run_py("-m", "empf_payroll", "ask", "幾時要供 60日")
+        ask = self._run_py("-m", "empf_employer", "ask", "幾時要供 60日")
         self.assertEqual(ask.returncode, 0, ask.stderr)
         self.assertEqual(json.loads(ask.stdout)["matches"][0]["guide_id"], "who-must-contribute")
 
-        guides = self._run_py("-m", "empf_payroll", "guides", "--id", "income-thresholds")
+        guides = self._run_py("-m", "empf_employer", "guides", "--id", "income-thresholds")
         self.assertEqual(guides.returncode, 0, guides.stderr)
         self.assertIn("7,100", guides.stdout)
 
         enrol = self._run_py(
-            "-m", "empf_payroll", "enrol-check", "--start-date", "2026-01-16", "--as-of-date", "2026-03-10"
+            "-m", "empf_employer", "enrol-check", "--start-date", "2026-01-16", "--as-of-date", "2026-03-10"
         )
         self.assertEqual(enrol.returncode, 0, enrol.stderr)
         self.assertEqual(json.loads(enrol.stdout)["enrolment_deadline"], "2026-03-16")
 
         term = self._run_py(
-            "-m", "empf_payroll", "termination-check", "--start-date", "2022-01-01", "--termination-date", "2026-12-20"
+            "-m", "empf_employer", "termination-check", "--start-date", "2022-01-01", "--termination-date", "2026-12-20"
         )
         self.assertEqual(term.returncode, 0, term.stderr)
         self.assertEqual(json.loads(term.stdout)["offsetting_transition_status"], "split_pre_and_post_transition")

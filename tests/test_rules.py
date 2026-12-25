@@ -1,4 +1,4 @@
-"""Offline unit tests for empf_payroll.rules (all 5 regimes, enrolment, termination, offsetting)."""
+"""Offline unit tests for empf_employer.rules (all 5 regimes, enrolment, termination, offsetting)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import unittest
 from datetime import date
 from decimal import Decimal
 
-from empf_payroll.rules import (
+from empf_employer.rules import (
     calculate_casual_industry_mandatory,
     calculate_monthly_mandatory,
     calculate_mpf_by_regime,

@@ -1,4 +1,4 @@
-"""Offline unit tests for empf_payroll.mcp_server (JSON-RPC 2.0 over stdio)."""
+"""Offline unit tests for empf_employer.mcp_server (JSON-RPC 2.0 over stdio)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from empf_payroll import __version__
-from empf_payroll.mcp_server import handle_request
+from empf_employer import __version__
+from empf_employer.mcp_server import handle_request
 
 ROOT = Path(__file__).resolve().parents[1]
 

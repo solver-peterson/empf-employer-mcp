@@ -1,4 +1,4 @@
-"""Offline unit tests for empf_payroll.knowledge (12 source-pinned guides + custom local dir)."""
+"""Offline unit tests for empf_employer.knowledge (12 source-pinned guides + custom local dir)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from empf_payroll.knowledge import (
+from empf_employer.knowledge import (
     GUIDES,
     get_employer_guide,
     get_guide_by_uri,

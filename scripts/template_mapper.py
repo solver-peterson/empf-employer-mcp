@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Backward-compatible CLI wrapper delegating to `empf_payroll`."""
+"""Backward-compatible CLI wrapper delegating to `empf_employer`."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from empf_payroll.cli import main  # noqa: E402
-from empf_payroll.mapper import (  # noqa: E402, F401
+from empf_employer.cli import main  # noqa: E402
+from empf_employer.mapper import (  # noqa: E402, F401
     SUPPORTED_SOURCE_FIELDS,
     TemplateMappingError,
     draft_mapping_profile,
@@ -20,7 +20,7 @@ from empf_payroll.mapper import (  # noqa: E402, F401
     map_to_template_csv,
     validate_mapping_profile,
 )
-from empf_payroll.models import TemplateProfile  # noqa: E402, F401
+from empf_employer.models import TemplateProfile  # noqa: E402, F401
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -5,9 +5,9 @@ All URLs and notes below are grounded in public `empf.org.hk` and `mpfa.org.hk` 
 ## Scope of This Open-Source Project
 
 This repository focuses strictly on **local-first Bulk Upload preparation** for Hong Kong employers and HR teams:
-- Offline MPFA/eMPF employer knowledge base (`empf_payroll/knowledge.py`)
-- Exact `Decimal` statutory validation & allowlist anonymization (`empf_payroll/rules.py`, `validator.py`, `privacy.py`)
-- Extensible local CSV template header inspection, profile drafting & mapping (`empf_payroll/mapper.py`)
+- Offline MPFA/eMPF employer knowledge base (`empf_employer/knowledge.py`)
+- Exact `Decimal` statutory validation & allowlist anonymization (`empf_employer/rules.py`, `validator.py`, `privacy.py`)
+- Extensible local CSV template header inspection, profile drafting & mapping (`empf_employer/mapper.py`)
 
 This project does **not** include any Direct API client, does **not** connect to `portal.empf.org.hk`, and does **not** bypass iAM Smart (智方便) or OTP.
 

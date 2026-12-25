@@ -18,7 +18,7 @@ Connects Hong Kong employers and HR teams with AI assistants (Claude Desktop, Cu
    - Never connects to any eMPF API, never reverse-engineers private `portal.empf.org.hk` endpoints, never bypasses iAM Smart / OTP, and never redistributes gated technical specification PDFs.
 2. **Privacy-first (zero employee PII database & zero PII in cloud prompts)**:
    - Never ask users to paste real employee HKIDs, bank accounts, names, or individual payroll rows into cloud AI chats.
-   - Run `python3 -m empf_payroll` or `python3 -m empf_payroll.mcp_server` locally; allowlist anonymized output is the default.
+   - Run `python3 -m empf_employer` or `python3 -m empf_employer.mcp_server` locally; allowlist anonymized output is the default.
 3. **Human-in-the-loop statutory boundary**:
    - Uploading files, submitting enrolments/remittance statements/terminations, and paying MPF contributions must always be reviewed and confirmed manually inside `portal.empf.org.hk`.
    - For legal characterization questions (e.g., executive vs. non-executive director's fees, exact SP/LSP dollar amounts), provide official MPFA/Labour Dept principles and remind the user to verify with their CPA / MPFA / Labour Department.

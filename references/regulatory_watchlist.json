@@ -11,9 +11,9 @@
       "last_verified": "2026-12-26",
       "expected_markers": ["7,100", "30,000", "280", "1,000", "1,500"],
       "linked_modules": [
-        "empf_payroll/rules.py",
-        "empf_payroll/knowledge.py#income-thresholds",
-        "empf_payroll/knowledge.py#non-monthly-and-casual-schemes"
+        "empf_employer/rules.py",
+        "empf_employer/knowledge.py#income-thresholds",
+        "empf_employer/knowledge.py#non-monthly-and-casual-schemes"
       ]
     },
     {
@@ -24,8 +24,8 @@
       "last_verified": "2026-12-26",
       "expected_markers": ["7,100", "30,000", "85,200", "360,000", "18,000"],
       "linked_modules": [
-        "empf_payroll/rules.py",
-        "empf_payroll/knowledge.py#directors-and-self-employed"
+        "empf_employer/rules.py",
+        "empf_employer/knowledge.py#directors-and-self-employed"
       ]
     },
     {
@@ -36,8 +36,8 @@
       "last_verified": "2026-12-26",
       "expected_markers": ["Less than $280", "$280 to less than $350", "$950 or more", "$50"],
       "linked_modules": [
-        "empf_payroll/rules.py",
-        "empf_payroll/knowledge.py#non-monthly-and-casual-schemes"
+        "empf_employer/rules.py",
+        "empf_employer/knowledge.py#non-monthly-and-casual-schemes"
       ]
     },
     {
@@ -48,8 +48,8 @@
       "last_verified": "2026-12-26",
       "expected_markers": ["1 May 2025"],
       "linked_modules": [
-        "empf_payroll/rules.py",
-        "empf_payroll/knowledge.py#abolition-of-mpf-offsetting"
+        "empf_employer/rules.py",
+        "empf_employer/knowledge.py#abolition-of-mpf-offsetting"
       ]
     },
     {
@@ -60,9 +60,9 @@
       "last_verified": "2026-12-26",
       "expected_markers": ["Employer"],
       "linked_modules": [
-        "empf_payroll/knowledge.py#who-must-contribute",
-        "empf_payroll/knowledge.py#directors-and-self-employed",
-        "empf_payroll/knowledge.py#relevant-income-inclusions"
+        "empf_employer/knowledge.py#who-must-contribute",
+        "empf_employer/knowledge.py#directors-and-self-employed",
+        "empf_employer/knowledge.py#relevant-income-inclusions"
       ]
     },
     {
@@ -73,8 +73,8 @@
       "last_verified": "2026-12-26",
       "expected_markers": ["1 May 2025"],
       "linked_modules": [
-        "empf_payroll/rules.py",
-        "empf_payroll/knowledge.py#abolition-of-mpf-offsetting"
+        "empf_employer/rules.py",
+        "empf_employer/knowledge.py#abolition-of-mpf-offsetting"
       ]
     },
     {
@@ -85,7 +85,7 @@
       "last_verified": "2026-12-26",
       "expected_markers": ["2025"],
       "linked_modules": [
-        "empf_payroll/knowledge.py#abolition-of-mpf-offsetting"
+        "empf_employer/knowledge.py#abolition-of-mpf-offsetting"
       ]
     },
     {
@@ -96,7 +96,7 @@
       "last_verified": "2026-12-26",
       "expected_markers": [],
       "linked_modules": [
-        "empf_payroll/rules.py"
+        "empf_employer/rules.py"
       ]
     },
     {
@@ -107,8 +107,8 @@
       "last_verified": "2026-12-26",
       "expected_markers": [],
       "linked_modules": [
-        "empf_payroll/rules.py",
-        "empf_payroll/knowledge.py#abolition-of-mpf-offsetting"
+        "empf_employer/rules.py",
+        "empf_employer/knowledge.py#abolition-of-mpf-offsetting"
       ]
     }
   ]

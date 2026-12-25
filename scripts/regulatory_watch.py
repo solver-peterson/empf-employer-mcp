@@ -168,7 +168,7 @@ def render_markdown_report(report: Dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "> **Reminder**: Never auto-merge legal rule changes. Verify every statutory figure against MPFA, Labour Department, and Hong Kong e-Legislation (Cap. 485 / Cap. 57) before updating `empf_payroll/rules.py`, `empf_payroll/knowledge.py`, and `references/regulatory_watchlist.json`.",
+            "> **Reminder**: Never auto-merge legal rule changes. Verify every statutory figure against MPFA, Labour Department, and Hong Kong e-Legislation (Cap. 485 / Cap. 57) before updating `empf_employer/rules.py`, `empf_employer/knowledge.py`, and `references/regulatory_watchlist.json`.",
         ]
     )
     return "\n".join(lines) + "\n"

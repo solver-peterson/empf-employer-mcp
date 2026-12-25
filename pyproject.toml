@@ -27,10 +27,8 @@ classifiers = [
 dependencies = []
 
 [project.scripts]
-empf-employer = "empf_payroll.cli:main"
-empf-employer-mcp = "empf_payroll.mcp_server:main"
-empf-payroll = "empf_payroll.cli:main"
-empf-payroll-mcp = "empf_payroll.mcp_server:main"
+empf-employer = "empf_employer.cli:main"
+empf-employer-mcp = "empf_employer.mcp_server:main"
 
 [tool.setuptools.packages.find]
-include = ["empf_payroll*"]
+include = ["empf_employer*"]

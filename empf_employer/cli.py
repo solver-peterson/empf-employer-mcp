@@ -1,4 +1,4 @@
-"""Unified local CLI for eMPF Employer Payroll MCP (`python3 -m empf_payroll`)."""
+"""Unified local CLI for eMPF Employer Payroll MCP (`python3 -m empf_employer`)."""
 
 from __future__ import annotations
 

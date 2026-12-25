@@ -1,16 +1,16 @@
 """eMPF Employer MCP (`empf-employer-mcp`) — local-first, zero-dependency Hong Kong MPF employer toolkit.
 
 Covers the full Hong Kong employer MPF compliance lifecycle locally:
-  - Deterministic statutory calculators (`empf_payroll.rules`):
+  - Deterministic statutory calculators (`empf_employer.rules`):
       regular monthly, regular non-monthly ($280/$1,000 per day),
       self-employed monthly/yearly ($85,200/$360,000/$18,000),
       Industry Scheme casual employee daily contribution scale ($10-$50),
       60-day new-hire enrolment checks, and 2025-05-01 termination/offsetting checks.
-  - Strict privacy allowlist anonymization & atomic writes (`empf_payroll.privacy`)
-  - Local payroll CSV validation with flexible header aliases (`empf_payroll.validator`)
-  - Extensible blank CSV template inspection, profile drafting & mapping (`empf_payroll.mapper`)
-  - Offline source-pinned Hong Kong Employer & HR Knowledge Base (`empf_payroll.knowledge`)
-  - Zero-dependency JSON-RPC 2.0 stdio MCP server (`empf_payroll.mcp_server`)
+  - Strict privacy allowlist anonymization & atomic writes (`empf_employer.privacy`)
+  - Local payroll CSV validation with flexible header aliases (`empf_employer.validator`)
+  - Extensible blank CSV template inspection, profile drafting & mapping (`empf_employer.mapper`)
+  - Offline source-pinned Hong Kong Employer & HR Knowledge Base (`empf_employer.knowledge`)
+  - Zero-dependency JSON-RPC 2.0 stdio MCP server (`empf_employer.mcp_server`)
 """
 
 from __future__ import annotations

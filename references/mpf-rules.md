@@ -27,8 +27,8 @@ Use `Decimal` arithmetic (never IEEE 754 binary floats) rounded half-up to 2 dec
 
 ## 4. Edge Cases Requiring Human Verification
 
-`empf_payroll/validator.py` and `empf_payroll/rules.py` intentionally flag these instead of silently overriding non-standard schemes:
-- **30-day contribution holiday for new regular employees (`N`)**: Employer contributes from Day 1; employee is exempt for the first 30 calendar days of employment and any incomplete payroll period immediately following the 30th day (for standard calendar-month wage cycles, employee mandatory contributions commence in the first full calendar month strictly after the 30th day). Note that eMPF bulk upload webinar guidance indicates leaving `EEMC` **blank** (rather than `0`) during the contribution holiday avoids upload error reports — confirm against your active downloaded template's instruction sheet, and configure `zero_ee_as_blank_for_statuses` in your local `empf_payroll` JSON mapping profile accordingly.
+`empf_employer/validator.py` and `empf_employer/rules.py` intentionally flag these instead of silently overriding non-standard schemes:
+- **30-day contribution holiday for new regular employees (`N`)**: Employer contributes from Day 1; employee is exempt for the first 30 calendar days of employment and any incomplete payroll period immediately following the 30th day (for standard calendar-month wage cycles, employee mandatory contributions commence in the first full calendar month strictly after the 30th day). Note that eMPF bulk upload webinar guidance indicates leaving `EEMC` **blank** (rather than `0`) during the contribution holiday avoids upload error reports — confirm against your active downloaded template's instruction sheet, and configure `zero_ee_as_blank_for_statuses` in your local `empf_employer` JSON mapping profile accordingly.
 - **Casual employees / Industry Schemes**: Separate daily-rated contribution scales apply.
 - **Non-monthly pay cycles** (weekly, bi-weekly, daily): Different min/max thresholds apply.
 - **Voluntary Contributions (VC / TVC)**: Governed by the employer's scheme rules rather than statutory caps.
