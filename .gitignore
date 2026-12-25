@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Private / Real Payroll & Gated Specs (NEVER commit to public repo)
+*.xlsx
+*.xls
+*.har
+*.local.csv
+specs/private/
+data/
+output/
+!examples/sample_payroll.csv
