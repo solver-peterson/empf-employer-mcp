@@ -1,4 +1,4 @@
-"""Domain data models for eMPF Employer Payroll MCP."""
+"""Domain data models for eMPF Employer MCP (`empf-employer-mcp`)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -23,18 +23,61 @@ class HolidayEvaluation:
 
 @dataclass(frozen=True)
 class ContributionResult:
-    """Deterministic HK MPF monthly mandatory contribution result."""
+    """Deterministic HK MPF statutory mandatory contribution result across supported regimes."""
 
     relevant_income: Decimal
     employer_mandatory: Decimal
     employee_mandatory: Decimal
     band: str
+    regime: str = "regular_monthly"
     holiday: Optional[HolidayEvaluation] = None
     notes: Tuple[str, ...] = ()
+    official_sources: Tuple[str, ...] = ()
+    statutory_basis_as_of: str = ""
 
     @property
     def total_mandatory(self) -> Decimal:
         return self.employer_mandatory + self.employee_mandatory
+
+
+@dataclass(frozen=True)
+class EnrolmentEvaluation:
+    """Deterministic evaluation of new-hire MPF eligibility, 60-day deadline, and regime routing."""
+
+    supported: bool
+    enrolment_required: Optional[bool]
+    recommended_regime: str
+    scheme_type: str
+    employee_category: str
+    start_date: date
+    enrolment_deadline: Optional[date]
+    days_until_deadline: Optional[int]
+    deadline_status: str  # "not_applicable" | "on_track" | "due_soon" | "overdue" | "day_1_required"
+    holiday: Optional[HolidayEvaluation]
+    reasons: Tuple[str, ...]
+    checklist: Tuple[str, ...]
+    official_sources: Tuple[str, ...]
+    statutory_basis_as_of: str
+
+
+@dataclass(frozen=True)
+class TerminationEvaluation:
+    """Deterministic evaluation of employee termination reporting & 2025-05-01 offsetting transition."""
+
+    supported: bool
+    scheme_type: str
+    employee_category: str
+    start_date: date
+    termination_date: date
+    reporting_required_to_empf: bool
+    reporting_deadline: Optional[str]
+    reporting_deadline_note: Optional[str]
+    offsetting_transition_status: str  # "pre_transition_only" | "split_pre_and_post_transition" | "post_transition_only_no_ermc_offset" | "not_supported"
+    offsetting_summary: str
+    final_pay_exclusions: Tuple[str, ...]
+    checklist: Tuple[str, ...]
+    official_sources: Tuple[str, ...]
+    statutory_basis_as_of: str
 
 
 @dataclass(frozen=True)

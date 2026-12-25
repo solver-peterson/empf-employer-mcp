@@ -1,0 +1,110 @@
+# eMPF Employer MCP (`empf-employer-mcp`)
+
+[繁體中文](./README.md) | **English** | [简体中文](./README.zh-Hans.md)
+
+[![Tests](https://github.com/pppan2003/empf-employer-payroll-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/pppan2003/empf-employer-payroll-mcp/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-brightgreen.svg)](#quick-start)
+
+An open-source, **local-first, privacy-preserving** Hong Kong MPF **full employer lifecycle** toolkit and zero-dependency MCP Server — covering **New-Hire Enrolment**, **Statutory Contributions (5 official regimes)**, **Employee Termination & 1 May 2025 Offsetting Checks**, **Bulk Upload CSV Template Mapping**, **Source-Pinned Offline Employer Knowledge Base**, and **Automated Regulatory Watch**.
+
+> **Honest Scope & Disclaimer**: Independent, unofficial open-source project — **not** affiliated with or endorsed by MPFA, the Labour Department, or eMPF Platform Company Limited. Runs **100% locally** with **zero employee PII database**. It does **not** connect to any eMPF API, does **not** reverse-engineer private `portal.empf.org.hk` endpoints, and does **not** bypass iAM Smart (智方便) or OTP. All statutory calculations and knowledge guides are reference aids pinned to official public URLs — verify final submissions manually on `portal.empf.org.hk` or with your CPA.
+
+---
+
+## Supported Schemes & Explicit Exclusions (Support Matrix)
+
+By **30 April 2026**, all **12 Hong Kong MPF trustees** completed phased onboarding onto the central eMPF Platform (HSBC, Hang Seng, Manulife, AIA, Sun Life, BOCI-Prudential, BCT / former Principal, BEA, Fidelity, Haitong, etc.). Applicability therefore depends on **scheme & employee category**, not trustee brand:
+
+| Category | Supported? | Regime / Scope |
+|---|---|---|
+| **Master Trust Schemes — Regular Monthly Employees** (full-time & part-time) | ✅ **Supported** | `regular_monthly` (`$7,100` / `$30,000` / `5%` / `$1,500` cap, 60-day enrolment, 30-day holiday, Bulk Upload CSV validator & mapper) |
+| **Master Trust Schemes — Regular Non-Monthly Employees** (weekly / bi-weekly / daily) | ✅ **Supported** | `regular_non_monthly` (`$280` / `$1,000` × wage period days, `5%`) |
+| **Self-Employed Persons** (Sole Proprietors / Partners) | ✅ **Supported** | `self_employed_monthly` & `self_employed_yearly` (`$85,200` / `$360,000` / `$18,000` cap) |
+| **Industry Schemes — Catering & Construction Casual Employees** (BCT / BEA Industry Schemes) | ✅ **Calculator & Guides Supported** | `casual_industry` (official MPFA 9-band daily scale `$10`–`$50`, non-daily working-day averaging, Day-1 coverage with NO 30-day holiday) |
+| **ORSO Schemes (職業退休計劃)** | ❌ **Explicitly NOT Supported** | Governed by a separate ordinance outside eMPF; automatically flagged as unsupported |
+| **Automated Portal Login / Submission / Payment** | ❌ **Not Included by Design** | Final upload, enrolment, termination, and payment must be confirmed manually on `portal.empf.org.hk` |
+
+---
+
+## Full Employer MPF Lifecycle Covered (`v0.4.0`)
+
+1. **New-Hire Enrolment (`check_new_hire_enrolment`)**
+   - Eligibility & exemption routing (age 18–64, `<60` calendar days, domestic helpers, Industry Scheme Day-1 casual rule, explicit ORSO block).
+   - 60-day statutory enrolment deadline countdown (`on_track` / `due_soon` / `overdue`) + calendar-month 30-day contribution holiday calculation.
+2. **Statutory Contribution Calculation (`calculate_mpf`)**
+   - Exact `Decimal` (`ROUND_HALF_UP`) math across all **5 official HK MPF regimes**, returning `statutory_basis_as_of` and exact `mpfa.org.hk` / Cap. 485 URLs.
+3. **Local Payroll Validation & Bulk Upload CSV Mapping**
+   - Flexible Hong Kong HR header aliases (`Staff No`, `Relevant Income (HKD)`, `ERMC`, `EEMC`, `ERVC`, `EEVC`, `Date of Employment`, `Last Working Day`), real calendar dates, cross-field checks, CSV formula warnings, header-only blank template inspection, profile drafting, dry-run preview, atomic writes, and **strict allowlist anonymization (zero PII to cloud AI)**.
+4. **Employee Termination & 1 May 2025 Offsetting (`check_employee_termination`)**
+   - Reporting deadline (10th of next month for regular staff; not required for Industry Scheme casual staff), final pay Relevant Income exclusions (PILN, SP, LSP), and **1 May 2025 Abolition of MPF Offsetting** transition classification (`pre_transition_only` / `split_pre_and_post_transition` / `post_transition_only_no_ermc_offset`).
+5. **Source-Pinned Offline Employer Knowledge Base (12 Guides + Custom Local Dir)**
+   - Searchable in English, Traditional Chinese, Simplified Chinese, and everyday Cantonese terms (`幾時要供`, `董事袍金`, `臨時工`, `取消對沖`, `代通知金`).
+   - Supports loading optional private organization guides from `EMPF_EXTRA_KNOWLEDGE_DIR` (gitignored).
+6. **Long-Term Automated Regulatory Watch (`.github/workflows/regulatory-watch.yml`)**
+   - Runs monthly on GitHub Actions to verify official MPFA, Labour Department, and Hong Kong e-Legislation (Cap. 485 & Cap. 57) URLs in [references/regulatory_watchlist.json](./references/regulatory_watchlist.json). **Never auto-edits legal rules** — opens a `regulatory-review` GitHub Issue whenever statutory markers drift or exceed 90 days since verification.
+
+---
+
+## Quick Start
+
+Requires only **Python 3.9+** with **zero third-party dependencies**:
+
+```bash
+# 1. Check new-hire 60-day enrolment deadline & 30-day holiday
+python3 -m empf_payroll enrol-check --start-date 2026-01-16 --as-of-date 2026-03-10 --period 2026-02
+
+# 2. Calculate across all 5 statutory regimes
+python3 -m empf_payroll calc --income 20000 --start-date 2026-01-16 --period 2026-02
+python3 -m empf_payroll calc --income 400000 --regime self_employed_yearly
+python3 -m empf_payroll calc --income 5000 --regime casual_industry --working-days 5
+python3 -m empf_payroll calc --income 9000 --regime regular_non_monthly --wage-period-days 7
+
+# 3. Check employee termination deadline & 1 May 2025 offsetting transition
+python3 -m empf_payroll termination-check --start-date 2022-01-01 --termination-date 2026-12-20
+
+# 4. Ask the source-pinned offline Employer Knowledge Base
+python3 -m empf_payroll ask "老闆 董事袍金 自僱"
+python3 -m empf_payroll guides --id supported-schemes-and-scope
+
+# 5. Validate local payroll CSV & map into a blank CSV template (anonymized output)
+python3 -m empf_payroll validate --input examples/sample_payroll_aliases.csv --period 2026-12
+python3 -m empf_payroll map \
+  --input examples/sample_payroll_aliases.csv \
+  --profile examples/sample_mapping_profile.json \
+  --template examples/sample_target_template.csv \
+  --period 2026-12 \
+  --dry-run
+
+# 6. Start the zero-dependency JSON-RPC 2.0 stdio MCP server (12 tools + 12 resources)
+python3 -m empf_payroll.mcp_server
+
+# 7. Run all offline unit tests & watchlist audit
+python3 -m unittest discover -s tests -p 'test_*.py' -v
+python3 scripts/regulatory_watch.py --offline-audit
+```
+
+---
+
+## MCP Capabilities Exposed (`v0.4.0`)
+
+Configure in Claude Desktop, Cursor, OpenCode, Codex, or Antigravity using [mcp_config.example.json](./mcp_config.example.json):
+
+| MCP Tool | Lifecycle Stage | Privacy Guarantee |
+|---|---|---|
+| `check_new_hire_enrolment` | Enrolment (60-day deadline, age/exemptions, regime router) | Stateless |
+| `calculate_mpf` | Contributions (5 official HK MPF regimes, exact `Decimal`) | Stateless |
+| `check_employee_termination` | Termination (deadline, PILN/SP/LSP exclusions, 2025-05-01 offsetting) | Stateless |
+| `validate_payroll_csv` | Monthly Bulk Upload validation (aliases, ERVC/EEVC, dates) | Allowlist anonymized by default |
+| `export_normalized_payroll_csv` | Verified intermediate CSV export | Atomic write; refuses overwrite; anonymized |
+| `inspect_template_headers` | Blank CSV template header detection | Zero data/preamble rows read |
+| `draft_mapping_profile` | Auto-draft `.local.json` mapping profile | Header-only; human verification required |
+| `validate_mapping_profile` | Profile vs. template verification | Reads no payroll rows |
+| `export_mapped_template_csv` | Mapped template CSV export (`dry_run` supported) | Atomic write; zero PII/static values returned |
+| `list_employer_guides` / `get_employer_guide` / `search_employer_knowledge` | Offline Employer/HR Knowledge Base (12 guides + `EMPF_EXTRA_KNOWLEDGE_DIR`) | Offline, source-pinned |
+
+All guides are also exposed as standard MCP Resources (`resources/list`, `resources/read` under `empf://guides/<guide_id>`).
+
+## License
+
+[MIT License](./LICENSE)

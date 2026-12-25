@@ -3,16 +3,16 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "empf-employer-payroll-mcp"
-version = "0.3.0"
-description = "Local-first, zero-dependency Hong Kong MPF payroll validator, CSV template mapper, and MCP server for official eMPF employer workflows."
+name = "empf-employer-mcp"
+version = "0.4.0"
+description = "Local-first, zero-dependency Hong Kong MPF employer lifecycle toolkit & MCP server (enrolment, contributions, termination, CSV template mapping, offline MPFA/Labour Dept knowledge base)."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.9"
 authors = [
-  { name = "empf-employer-payroll-mcp contributors" }
+  { name = "empf-employer-mcp contributors" }
 ]
-keywords = ["hk-mpf", "empf", "payroll", "mcp", "hong-kong", "compliance"]
+keywords = ["hk-mpf", "empf", "employer", "payroll", "mcp", "hong-kong", "compliance"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -27,6 +27,8 @@ classifiers = [
 dependencies = []
 
 [project.scripts]
+empf-employer = "empf_payroll.cli:main"
+empf-employer-mcp = "empf_payroll.mcp_server:main"
 empf-payroll = "empf_payroll.cli:main"
 empf-payroll-mcp = "empf_payroll.mcp_server:main"
 

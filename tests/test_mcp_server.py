@@ -24,7 +24,7 @@ class TestMCPServer(unittest.TestCase):
             }
         )
         self.assertEqual(init["result"]["protocolVersion"], "2025-03-26")
-        self.assertEqual(init["result"]["serverInfo"]["name"], "empf-employer-payroll-mcp")
+        self.assertEqual(init["result"]["serverInfo"]["name"], "empf-employer-mcp")
         self.assertEqual(init["result"]["serverInfo"]["version"], __version__)
         self.assertIn("resources", init["result"]["capabilities"])
 
@@ -36,6 +36,8 @@ class TestMCPServer(unittest.TestCase):
             names,
             [
                 "calculate_mpf",
+                "check_new_hire_enrolment",
+                "check_employee_termination",
                 "validate_payroll_csv",
                 "export_normalized_payroll_csv",
                 "inspect_template_headers",
@@ -302,6 +304,65 @@ class TestMCPServer(unittest.TestCase):
         self.assertFalse(searched["result"]["isError"])
         search_data = json.loads(searched["result"]["content"][0]["text"])
         self.assertEqual(search_data["matches"][0]["guide_id"], "who-must-contribute")
+
+    def test_lifecycle_enrolment_termination_and_casual_calc_tools(self) -> None:
+        cas = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 40,
+                "method": "tools/call",
+                "params": {
+                    "name": "calculate_mpf",
+                    "arguments": {
+                        "relevant_income_hkd": "5000",
+                        "regime": "casual_industry",
+                        "working_days": 5,
+                    },
+                },
+            }
+        )
+        self.assertFalse(cas["result"]["isError"])
+        cas_data = json.loads(cas["result"]["content"][0]["text"])
+        self.assertEqual(cas_data["employer_mandatory_hkd"], "250.00")
+        self.assertEqual(cas_data["employee_mandatory_hkd"], "250.00")
+
+        enrol = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 41,
+                "method": "tools/call",
+                "params": {
+                    "name": "check_new_hire_enrolment",
+                    "arguments": {
+                        "start_date": "2026-01-16",
+                        "as_of_date": "2026-03-10",
+                        "period": "2026-02",
+                    },
+                },
+            }
+        )
+        self.assertFalse(enrol["result"]["isError"])
+        enrol_data = json.loads(enrol["result"]["content"][0]["text"])
+        self.assertEqual(enrol_data["enrolment_deadline"], "2026-03-16")
+        self.assertEqual(enrol_data["deadline_status"], "due_soon")
+
+        term = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 42,
+                "method": "tools/call",
+                "params": {
+                    "name": "check_employee_termination",
+                    "arguments": {
+                        "start_date": "2022-01-01",
+                        "termination_date": "2026-12-20",
+                    },
+                },
+            }
+        )
+        self.assertFalse(term["result"]["isError"])
+        term_data = json.loads(term["result"]["content"][0]["text"])
+        self.assertEqual(term_data["offsetting_transition_status"], "split_pre_and_post_transition")
 
     def test_jsonrpc_protocol_error_codes(self) -> None:
         self.assertEqual(handle_request("not-a-dict")["error"]["code"], -32600)

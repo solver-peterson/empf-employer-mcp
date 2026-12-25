@@ -1,135 +1,102 @@
-# eMPF Employer Payroll MCP (`empf-employer-payroll-mcp`)
+# eMPF Employer MCP（香港僱主強積金全周期合規助手與 MCP 工具）
 
-**English** | [繁體中文](./README.zh-Hant.md) | [简体中文](./README.zh-Hans.md)
+**繁體中文** | [English](./README.en.md) | [简体中文](./README.zh-Hans.md)
 
 [![Tests](https://github.com/pppan2003/empf-employer-payroll-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/pppan2003/empf-employer-payroll-mcp/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-brightgreen.svg)](#quick-start)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-brightgreen.svg)](#快速開始)
 
-An open-source, **local-first, privacy-preserving** Hong Kong MPF payroll validator, extensible CSV template mapper, offline Employer/HR MPF Knowledge Base, and zero-dependency MCP Server built for **manual Bulk Upload on the official eMPF (積金易) Portal**.
+開源、**本機私隱優先、零第三方依賴**的香港僱主強積金（MPF）**全周期合規工具與 MCP Server**——全面覆蓋**新員工登記**、**五種法定供款制度試算**、**員工離職與 2025 年 5 月 1 日取消對沖判斷**、**積金易批量上載（Bulk Upload）CSV 檢核與範本映射**、**鎖定官方來源的離線僱主知識庫**，以及**每月自動法例巡檢機制**。
 
-> **Honest Scope & Disclaimer**: This is an independent, unofficial open-source tool and is **not** affiliated with, endorsed by, or maintained by MPFA or eMPF Platform Company Limited. It works **100% locally** to help employers check payroll figures, learn MPF rules, and prepare CSV files for manual Bulk Upload on `portal.empf.org.hk`. It does **not** connect to any eMPF API, does **not** reverse-engineer private `portal.empf.org.hk` endpoints, does **not** bypass iAM Smart (智方便) or OTP, and does **not** store employee PII in any database.
-
----
-
-## What It Actually Does for Hong Kong Employers & HR
-
-1. **Built-in Offline Employer & HR MPF Knowledge Base (MCP Tools + MCP Resources)**
-   - Employers and HR teams can ask plain-language questions in **English, Traditional Chinese, Simplified Chinese, or everyday Cantonese** (e.g., *"When must we contribute / who is exempt?"*, *"幾時要供？幾時唔使供？"*, *"30-day new-hire holiday"*, *"What if salary is below $7,100?"*, *"Contribution day & 5% late surcharge"*, *"How to fix error code `ER_CONTRIBUTION_MISMATCH`?"*).
-   - Grounded strictly in verified public MPFA (`mpfa.org.hk`) and eMPF (`empf.org.hk`) rules — works offline with zero hallucinated URLs or fabricated schemas.
-2. **Deterministic Local Payroll Validation (`Decimal`, `ROUND_HALF_UP`)**
-   - Checks HK$7,100 / HK$30,000 bands, 5% rate, HK$1,500 cap, real calendar dates, cross-field date logic (`termination_date >= start_date`), 30-day new-hire contribution holiday calendar-month math, optional voluntary contributions (`ERVC`/`EEVC`), flexible Hong Kong HR header aliases (`Staff No`, `Relevant Income (HKD)`, `ERMC`, `EEMC`, etc.), and CSV formula-injection warnings.
-3. **Zero-PII-Database & Allowlist Anonymization (PDPO-Friendly)**
-   - Stateless by design — **no employee database is created or stored**.
-   - AI assistants receive only aggregate totals, counts, due-date notes, and row error codes: **zero employee IDs, zero names, zero HKIDs, zero individual salaries, and zero static employer account values**.
-4. **Extensible CSV Template Mapper for Official Bulk Upload**
-   - Inspects *only* the header row of your locally downloaded blank CSV template (never reading data rows), auto-drafts a human-reviewable `.local.json` mapping profile, validates alignment, and atomically exports upload-ready CSVs aligned to your template's exact headers, date format, amount format, and contribution-holiday blank `EEMC` rules.
-   - Final review, upload, and payment are always performed manually by an authorized human on `portal.empf.org.hk`.
+> **誠實範圍與免責聲明**：本專案為獨立開源工具，與積金局（MPFA）、勞工處或積金易平台有限公司無任何官方從屬或背書關係。本工具**完全在本機離線運作、刻意不設員工個人資料資料庫**，**不會**連接任何 eMPF API、**不會**逆向 `portal.empf.org.hk` 私有介面，亦**不會**繞過智方便（iAM Smart）或 OTP。所有計算與條文說明均附官方出處網址與核實日期，僅供參考，最終申報與付款一律由獲授權人親自於 `portal.empf.org.hk` 覆核確認。
 
 ---
 
-## Quick Start
+## 支援之強積金受託人、計劃類別及明確不支援清單
 
-Requires only **Python 3.9+** with **zero third-party dependencies**:
+截至 **2026 年 4 月 30 日**，**全港全部 12 家強積金受託人已全數接入積金易平台**（涵蓋 HSBC、恒生、宏利、友邦、永明、中銀保誠、銀聯 BCT／原信安、東亞、富達、海通等），因此本工具不限受託人品牌，而是依**計劃與僱員類別**清楚區分：
+
+| 類別 | 是否支援 | 適用計算模式／說明 |
+|---|---|---|
+| **集成信託計劃（Master Trust）— 一般月薪僱員**（全職／兼職） | ✅ **支援** | `regular_monthly`（`$7,100`/`$30,000`/`5%`/`$1,500` 上限、60 日登記、30 日免供期、CSV 檢核與範本映射） |
+| **集成信託計劃 — 非月薪一般僱員**（週薪／雙週薪／日薪） | ✅ **支援** | `regular_non_monthly`（每日 `$280`/`$1,000` × 糧期日數、`5%`） |
+| **自僱人士（獨資東主／合夥人）** | ✅ **支援** | `self_employed_monthly` 及 `self_employed_yearly`（年計 `$85,200`/`$360,000`/`$18,000` 上限） |
+| **行業計劃（BCT／BEA 飲食及建造業臨時僱員）** | ✅ **支援試算與指引** | `casual_industry`（MPFA 官方 9 級日薪供款表 `$10`–`$50`、支援非日薪按工作天數均攤、入職首日起供款無 30 日免供期） |
+| **職業退休計劃（ORSO）** | ❌ **明確不支援** | 屬獨立條例體系，不在積金易平台範圍內（工具會自動提示不適用） |
+| **自動登入 `portal.empf.org.hk`／代繳款** | ❌ **刻意不做** | 所有上載、登記、離職申報與付款一律由獲授權人員親自確認 |
+
+---
+
+## 全周期核心功能（`v0.4.0`）
+
+1. **新員工登記檢核（`check_new_hire_enrolment`）**：自動路由適用制度、判斷年齡（18–64 歲）／少於 60 日／家傭豁免與 ORSO 排除、計算 **60 日法定登記截止日倒數**（`on_track` / `due_soon` / `overdue`）與 30 日免供期曆月判斷。
+2. **五種法定制度精確計算（`calculate_mpf`）**：純 `Decimal` 覆蓋月薪一般僱員、非月薪按日數、自僱按月／按年、行業計劃臨時僱員日薪表，每次回傳附官方網址與核實日期。
+3. **員工離職與取消對沖檢查（`check_employee_termination`）**：計算離職申報死線（一般僱員為翌月 10 日；行業計劃臨時工無須通知積金易）、列出尾糧排除項目（代通知金、遣散費、長服金），並依 **2025 年 5 月 1 日轉制日**自動分類轉制前／轉制前後分段／轉制後不可用 ERMC 對沖。
+4. **本機薪資 CSV 檢核與積金易範本映射**：支援靈活香港 HR 表頭別名、自願性供款（`ERVC`/`EEVC`）、僅讀空白範本表頭、草擬 `.local.json` 設定檔、原子寫入與白名單嚴格去敏（零 PII 送出至雲端 AI）。
+5. **12 份鎖定官方來源之離線知識庫（MCP Tools + Resources）**：支援繁中／簡中／英文／粵語日常問法（如「幾時要供」、「老闆董事袍金」、「飲食臨時工」、「取消對沖」、「代通知金」），並支援透過 `EMPF_EXTRA_KNOWLEDGE_DIR` 掛載公司本機私用 HR 規則。
+6. **長期法例定期監測（`.github/workflows/regulatory-watch.yml`）**：每月 1 日自動檢查 [`references/regulatory_watchlist.json`](./references/regulatory_watchlist.json) 所列的 MPFA、勞工處及香港電子版法例（第 485 及 57 章）公開頁面；偵測到關鍵法定數字異動或超過 90 天未人工複核時**自動開立 GitHub Issue（絕不自動改寫法規程式碼）**。
+
+---
+
+## 快速開始
+
+只需 **Python 3.9+**，**零第三方套件依賴**：
 
 ```bash
-# 1. Ask the built-in offline HK Employer MPF Knowledge Base
-python3 -m empf_payroll ask "幾時要供 唔使供 60日"
-python3 -m empf_payroll guides --id new-hire-60-and-30-days
+# 1. 新員工 60 日登記死線與資格檢查
+python3 -m empf_payroll enrol-check --start-date 2026-01-16 --as-of-date 2026-03-10 --period 2026-02
 
-# 2. Calculate statutory monthly MPF (including optional 30-day new-hire holiday check)
+# 2. 五種法定制度試算
 python3 -m empf_payroll calc --income 20000 --start-date 2026-01-16 --period 2026-02
+python3 -m empf_payroll calc --income 400000 --regime self_employed_yearly
+python3 -m empf_payroll calc --income 5000 --regime casual_industry --working-days 5
+python3 -m empf_payroll calc --income 9000 --regime regular_non_monthly --wage-period-days 7
 
-# 3. Validate a local payroll CSV (flexible HK HR header aliases; anonymized by default)
-python3 -m empf_payroll validate \
-  --input examples/sample_payroll_aliases.csv \
-  --period 2026-12
+# 3. 員工離職申報死線與 2025/05/01 取消對沖分段判斷
+python3 -m empf_payroll termination-check --start-date 2022-01-01 --termination-date 2026-12-20
 
-# 4. Inspect ONLY the header row of your blank target CSV template (zero data rows read)
-python3 -m empf_payroll inspect-template \
-  --template examples/sample_target_template.csv
+# 4. 查詢鎖定官方來源的離線僱主知識庫
+python3 -m empf_payroll ask "老闆 董事袍金 自僱"
+python3 -m empf_payroll guides --id supported-schemes-and-scope
 
-# 5. Generate a local mapping profile draft from your blank template headers
-python3 -m empf_payroll draft-profile \
-  --template examples/sample_target_template.csv \
-  --name my-local-empf-profile \
-  --output /tmp/my_profile.local.json
-
-# 6. Dry-run and export mapped CSV aligned to your template (never overwrites source files)
+# 5. 本機檢核薪資 CSV 並預演範本映射（輸出匿名摘要）
+python3 -m empf_payroll validate --input examples/sample_payroll_aliases.csv --period 2026-12
 python3 -m empf_payroll map \
   --input examples/sample_payroll_aliases.csv \
   --profile examples/sample_mapping_profile.json \
   --template examples/sample_target_template.csv \
   --period 2026-12 \
-  --output /tmp/mapped_2026-12.csv
+  --dry-run
 
-# 7. Run the zero-dependency JSON-RPC 2.0 stdio MCP server
+# 6. 啟動零依賴 JSON-RPC 2.0 stdio MCP Server（12 個工具 + 12 份 Resources）
 python3 -m empf_payroll.mcp_server
-# Backward-compatible wrapper also supported: python3 scripts/mcp_server.py
 
-# 8. Run full offline unit tests
+# 7. 執行完整離線測試與監測清單審計
 python3 -m unittest discover -s tests -p 'test_*.py' -v
+python3 scripts/regulatory_watch.py --offline-audit
 ```
 
 ---
 
-## MCP Capabilities Exposed (`v0.3.0`)
+## MCP 能力清單（`v0.4.0`）
 
-Configure in Claude Desktop, Cursor, OpenCode, Codex, or Antigravity using [mcp_config.example.json](./mcp_config.example.json).
+可參考 [mcp_config.example.json](./mcp_config.example.json) 接入 Claude Desktop、Cursor、OpenCode、Codex 或 Antigravity：
 
-### MCP Tools (10)
-
-| MCP Tool | Purpose | Privacy Guarantee |
+| MCP 工具 | 生命週期階段 | 私隱與安全保障 |
 |---|---|---|
-| `list_employer_guides` | List all offline HK MPF/eMPF employer & HR guides | Offline public rules |
-| `get_employer_guide` | Read a full guide by `guide_id` | Offline public rules |
-| `search_employer_knowledge` | Search guides in EN / 繁中 / 简中 / Cantonese terms | Offline public rules |
-| `calculate_mpf` | Exact `Decimal` ERMC/EEMC calculation + 30-day calendar-month holiday check | Stateless; stores nothing |
-| `validate_payroll_csv` | Validate local CSV (flexible header aliases & ERVC/EEVC) | Anonymized allowlist summary by default |
-| `export_normalized_payroll_csv` | Atomically export verified normalized CSV when `error_count == 0` | Refuses overwrite; anonymized return |
-| `inspect_template_headers` | Read header row only of a local blank CSV template | Never reads or returns data/preamble rows |
-| `draft_mapping_profile` | Auto-draft a local JSON mapping profile with heuristic suggestions | Header-only; human verification required |
-| `validate_mapping_profile` | Verify a local JSON mapping profile against a blank template | Reads no payroll rows |
-| `export_mapped_template_csv` | Validate + map payroll CSV into your template layout (supports `dry_run`) | Atomic write; refuses overwrite; zero PII/static values returned |
+| `check_new_hire_enrolment` | 新員工登記（60 日死線、年齡／豁免、制度路由） | 無狀態、不儲存 PII |
+| `calculate_mpf` | 供款試算（5 種香港法定制度、精確 `Decimal`） | 無狀態、附官方條文連結 |
+| `check_employee_termination` | 員工離職（申報死線、代通知金／遣散費排除、2025/05/01 取消對沖） | 無狀態 |
+| `validate_payroll_csv` | 每月薪資 CSV 檢核（香港 HR 表頭別名、自願性供款、曆法日期） | 預設白名單匿名摘要 |
+| `export_normalized_payroll_csv` | 匯出驗證通過的中繼 CSV | 原子寫入、拒絕覆寫、匿名回傳 |
+| `inspect_template_headers` | 偵測本機空白 CSV 範本表頭 | 絕不讀取資料列或前置列 |
+| `draft_mapping_profile` | 自動草擬本機 `.local.json` 映射設定檔 | 僅讀表頭、須人工覆核 |
+| `validate_mapping_profile` | 驗證映射設定檔與範本表頭一致 | 不觸碰薪資資料 |
+| `export_mapped_template_csv` | 輸出對齊目標範本的 CSV（支援 `dry_run`） | 原子寫入、零 PII 與零靜態值外洩 |
+| `list_employer_guides` / `get_employer_guide` / `search_employer_knowledge` | 12 份鎖定官方來源之離線知識庫（支援 `EMPF_EXTRA_KNOWLEDGE_DIR`） | 完全離線、附 `last_verified` 與官方網址 |
 
-### MCP Resources (`resources/list`, `resources/read`)
-All 7 employer guides are also exposed as Markdown MCP resources under `empf://guides/<guide_id>`.
+全部知識卡片同時透過標準 MCP Resources（`resources/list`、`resources/read`，URI 為 `empf://guides/<guide_id>`）提供。
 
----
-
-## Repository Structure
-
-```text
-empf-employer-payroll-mcp/
-├── pyproject.toml                        # Zero-dependency package definition
-├── SKILL.md                              # AI Agent Skill specification (v0.3.0)
-├── README.md                             # English README (default)
-├── README.zh-Hant.md                     # Traditional Chinese README (繁體中文)
-├── README.zh-Hans.md                     # Simplified Chinese README (简体中文)
-├── mcp_config.example.json               # MCP client configuration example
-├── empf_payroll/                         # Core zero-dependency Python 3.9+ package
-│   ├── models.py                         # Domain dataclasses
-│   ├── rules.py                          # HK MPF statutory rules & 30-day holiday engine
-│   ├── knowledge.py                      # Offline HK Employer & HR MPF Knowledge Base
-│   ├── privacy.py                        # Allowlist anonymizer, formula-injection check, atomic writes
-│   ├── validator.py                      # Flexible header-alias CSV validator & normalizer
-│   ├── mapper.py                         # Header-only inspector, profile drafter & template mapper
-│   ├── adapters.py                       # Local Bulk Upload preparation adapter
-│   ├── cli.py                            # Unified CLI (`python3 -m empf_payroll`)
-│   └── mcp_server.py                     # Zero-dependency JSON-RPC 2.0 stdio MCP server
-├── scripts/                              # Backward-compatible CLI/MCP wrapper scripts
-├── references/                           # Public MPFA/eMPF rule & portal reference notes
-├── examples/                             # 100% fictional fixtures (NOT official eMPF templates)
-└── tests/                                # Comprehensive offline unittest suite
-```
-
----
-
-## Privacy & Compliance Commitment
-
-- **No employee database**: all payroll CSVs and real mapping profiles stay strictly on your local disk (`.gitignore` blocks `*.xlsx`, `*.xlsm`, `*.local.csv`, `*.local.json`, `profiles/private/`, `templates/private/`, `data/`, `output/`).
-- **Human-in-the-loop**: every final upload, remittance statement submission, enrolment/termination, and payment must be reviewed and confirmed manually inside `portal.empf.org.hk`.
-
-## License
+## 授權
 
 [MIT License](./LICENSE)

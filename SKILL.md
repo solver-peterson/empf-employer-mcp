@@ -1,38 +1,32 @@
 ---
-name: empf-employer-payroll-mcp
-description: Help Hong Kong MPF employers and HR teams answer MPF/eMPF compliance questions via an offline knowledge base, validate monthly payroll CSVs locally with zero PII sent to cloud AI, and map validated rows into user-supplied blank templates for manual Bulk Upload on portal.empf.org.hk.
+name: empf-employer-mcp
+description: Full-lifecycle Hong Kong MPF employer compliance assistant & local-first MCP toolkit covering new-hire 60-day enrolment & regime routing, exact Decimal calculations across 5 official MPF regimes (regular monthly/non-monthly, self-employed monthly/yearly, Industry Scheme casual daily scale), employee termination & 1 May 2025 offsetting checks, privacy-preserving Bulk Upload CSV validation & template mapping, and a source-pinned offline MPFA/Labour Dept knowledge base.
 metadata:
-  version: 0.3.0
+  version: 0.4.0
   license: MIT
 ---
 
-# eMPF Employer Payroll MCP (積金易僱主薪酬檢核與知識庫技能)
+# eMPF Employer MCP (香港僱主強積金全周期合規技能)
 
-This skill connects Hong Kong employers and HR teams with AI assistants (Claude Desktop, Cursor, OpenCode, Codex, Antigravity) for **local-first, privacy-preserving eMPF Bulk Upload preparation and MPF compliance Q&A**.
+Connects Hong Kong employers and HR teams with AI assistants (Claude Desktop, Cursor, OpenCode, Codex, Antigravity) for **local-first, privacy-preserving Hong Kong MPF full-lifecycle workflows**.
 
 ## Non-Negotiable Rules
 
-1. **Local Bulk Upload preparation only (no API / portal automation)**:
-   - This project prepares, validates, and maps CSV files locally for **manual Bulk Upload** inside `portal.empf.org.hk`.
-   - It does **not** connect to any eMPF API, **never** reverse-engineers private `portal.empf.org.hk` endpoints, **never** bypasses iAM Smart / OTP, and **never** redistributes gated technical specification PDFs.
+1. **Local Bulk Upload preparation & compliance guidance only**:
+   - Supports all 12 Hong Kong MPF trustees onboarded onto eMPF (Master Trust regular staff, Self-Employed, and Industry Scheme casual scale).
+   - **ORSO schemes are explicitly NOT supported** — always direct ORSO questions to the ORSO administrator.
+   - Never connects to any eMPF API, never reverse-engineers private `portal.empf.org.hk` endpoints, never bypasses iAM Smart / OTP, and never redistributes gated technical specification PDFs.
 2. **Privacy-first (zero employee PII database & zero PII in cloud prompts)**:
    - Never ask users to paste real employee HKIDs, bank accounts, names, or individual payroll rows into cloud AI chats.
-   - Run `python3 -m empf_payroll` or the local MCP server (`python3 -m empf_payroll.mcp_server`) locally; allowlist anonymized output is the default.
+   - Run `python3 -m empf_payroll` or `python3 -m empf_payroll.mcp_server` locally; allowlist anonymized output is the default.
 3. **Human-in-the-loop statutory boundary**:
-   - Consulting the offline MPF knowledge base, checking figures, and mapping CSVs locally are safe to assist with AI.
-   - Uploading files, submitting remittance statements, enrolling/terminating employees, and paying MPF contributions **must always be reviewed and confirmed manually by an authorized human** inside `portal.empf.org.hk`.
-4. **Never guess official template columns**:
-   - Always inspect the user's own locally downloaded blank CSV template headers via `inspect_template_headers`, draft a local `.local.json` mapping profile stored outside Git, and confirm blank/manual fields before upload.
+   - Uploading files, submitting enrolments/remittance statements/terminations, and paying MPF contributions must always be reviewed and confirmed manually inside `portal.empf.org.hk`.
+   - For legal characterization questions (e.g., executive vs. non-executive director's fees, exact SP/LSP dollar amounts), provide official MPFA/Labour Dept principles and remind the user to verify with their CPA / MPFA / Labour Department.
 
-## Quick Workflow
+## Core Tools (`v0.4.0`)
 
-1. **Answer employer / HR MPF questions** (e.g. when to contribute, exemptions, 60-day enrolment, 30-day holiday, `$7,100`/`$30,000` thresholds, contribution day extensions, error codes):
-   - Use `search_employer_knowledge`, `list_employer_guides`, `get_employer_guide`, or MCP resources (`empf://guides/<guide_id>`).
-   - Use `calculate_mpf` (with optional `start_date` + `period`) for exact `Decimal` figures and calendar-month 30-day holiday evaluation.
-2. **Validate monthly payroll CSV locally (zero PII sent to AI)**:
-   - Call `validate_payroll_csv` (or `python3 -m empf_payroll validate --input /path/to/payroll.csv --period 2026-12`).
-   - Guide HR to fix any reported error codes and review advisory warnings.
-3. **Map to user's blank template CSV locally**:
-   - Inspect blank template headers (`inspect_template_headers`), draft/review a local `.local.json` profile (`draft_mapping_profile` → `validate_mapping_profile`), preview with `export_mapped_template_csv` (`dry_run: true`), then export (`dry_run: false`).
-4. **Final manual upload**:
-   - Remind the employer/HR to review blank/manual columns, verify totals, and upload & pay manually on `portal.empf.org.hk` on or before the statutory contribution day (10th of the following month).
+- **Enrolment**: `check_new_hire_enrolment` (60-day deadline, age/exemption checks, 30-day holiday, regime routing)
+- **Contributions**: `calculate_mpf` (`regular_monthly`, `regular_non_monthly`, `self_employed_monthly`, `self_employed_yearly`, `casual_industry`)
+- **Termination**: `check_employee_termination` (reporting deadline, PILN/SP/LSP exclusions, 1 May 2025 offsetting transition)
+- **Bulk Upload CSV Preparation**: `validate_payroll_csv`, `export_normalized_payroll_csv`, `inspect_template_headers`, `draft_mapping_profile`, `validate_mapping_profile`, `export_mapped_template_csv`
+- **Source-Pinned Offline Knowledge Base**: `list_employer_guides`, `get_employer_guide`, `search_employer_knowledge`, plus MCP Resources (`empf://guides/<guide_id>`) and optional local `EMPF_EXTRA_KNOWLEDGE_DIR`

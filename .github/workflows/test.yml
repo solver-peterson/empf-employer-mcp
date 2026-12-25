@@ -19,10 +19,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
-      - name: CLI & MCP stdio smoke tests
+      - name: CLI, Watchlist & MCP stdio smoke tests
         run: |
           python3 -m empf_payroll ask "幾時要供 60日"
-          python3 -m empf_payroll calc --income 20000 --start-date 2026-01-16 --period 2026-02
+          python3 -m empf_payroll enrol-check --start-date 2026-01-16 --as-of-date 2026-03-10 --period 2026-02
+          python3 -m empf_payroll termination-check --start-date 2022-01-01 --termination-date 2026-12-20
+          python3 -m empf_payroll calc --income 5000 --regime casual_industry --working-days 5
+          python3 -m empf_payroll calc --income 400000 --regime self_employed_yearly
           python3 -m empf_payroll validate --input examples/sample_payroll_aliases.csv --period 2026-12
           python3 -m empf_payroll map \
             --input examples/sample_payroll_aliases.csv \
@@ -30,6 +33,7 @@ jobs:
             --template examples/sample_target_template.csv \
             --period 2026-12 \
             --dry-run
+          python3 scripts/regulatory_watch.py --offline-audit
           printf '%s\n%s\n%s\n' \
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}' \
             '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \

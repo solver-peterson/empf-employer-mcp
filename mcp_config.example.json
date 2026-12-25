@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "empf-employer-payroll-mcp": {
+    "empf-employer-mcp": {
       "command": "python3",
       "args": ["/ABSOLUTE/PATH/TO/empf-employer-payroll-mcp/scripts/mcp_server.py"]
     }

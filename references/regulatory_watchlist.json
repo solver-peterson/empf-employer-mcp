@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.0",
+  "max_verification_age_days": 90,
+  "description": "Official Hong Kong MPFA, Labour Department, e-Legislation, and eMPF public pages monitored monthly by GitHub Actions. NEVER auto-modifies legal rules — opens a GitHub issue for human review when markers drift or verification expires.",
+  "sources": [
+    {
+      "id": "mpfa-employees-contributions",
+      "authority": "MPFA",
+      "title": "Mandatory Contributions — Employees ($7,100 / $30,000 / $280 / $1,000)",
+      "url": "https://www.mpfa.org.hk/en/mpf-system/mandatory-contributions/employees",
+      "last_verified": "2026-12-26",
+      "expected_markers": ["7,100", "30,000", "280", "1,000", "1,500"],
+      "linked_modules": [
+        "empf_payroll/rules.py",
+        "empf_payroll/knowledge.py#income-thresholds",
+        "empf_payroll/knowledge.py#non-monthly-and-casual-schemes"
+      ]
+    },
+    {
+      "id": "mpfa-self-employed-persons",
+      "authority": "MPFA",
+      "title": "Mandatory Contributions — Self-Employed Persons ($85,200 / $360,000 / $18,000)",
+      "url": "https://www.mpfa.org.hk/en/mpf-system/mandatory-contributions/self-employed-persons",
+      "last_verified": "2026-12-26",
+      "expected_markers": ["7,100", "30,000", "85,200", "360,000", "18,000"],
+      "linked_modules": [
+        "empf_payroll/rules.py",
+        "empf_payroll/knowledge.py#directors-and-self-employed"
+      ]
+    },
+    {
+      "id": "mpfa-industry-schemes",
+      "authority": "MPFA",
+      "title": "Industry Schemes — Casual Employee Daily Contribution Scale ($10-$50)",
+      "url": "https://www.mpfa.org.hk/en/mpf-system/types-of-mpf-schemes/industry-schemes",
+      "last_verified": "2026-12-26",
+      "expected_markers": ["Less than $280", "$280 to less than $350", "$950 or more", "$50"],
+      "linked_modules": [
+        "empf_payroll/rules.py",
+        "empf_payroll/knowledge.py#non-monthly-and-casual-schemes"
+      ]
+    },
+    {
+      "id": "mpfa-offsetting",
+      "authority": "MPFA",
+      "title": "Long Service and Severance Payments (Abolition of MPF Offsetting)",
+      "url": "https://www.mpfa.org.hk/en/mpf-system/long-service-and-severance-payments",
+      "last_verified": "2026-12-26",
+      "expected_markers": ["1 May 2025"],
+      "linked_modules": [
+        "empf_payroll/rules.py",
+        "empf_payroll/knowledge.py#abolition-of-mpf-offsetting"
+      ]
+    },
+    {
+      "id": "mpfa-employer-faq",
+      "authority": "MPFA",
+      "title": "MPFA Employer FAQ (Exemption, Directors, Relevant Income, Payment in Lieu of Notice)",
+      "url": "https://www.mpfa.org.hk/en/info-centre/faq/employer/mpf-employer",
+      "last_verified": "2026-12-26",
+      "expected_markers": ["Employer"],
+      "linked_modules": [
+        "empf_payroll/knowledge.py#who-must-contribute",
+        "empf_payroll/knowledge.py#directors-and-self-employed",
+        "empf_payroll/knowledge.py#relevant-income-inclusions"
+      ]
+    },
+    {
+      "id": "labour-abolition-portal",
+      "authority": "Labour Department",
+      "title": "Abolition of MPF Offsetting Arrangement Portal (1 May 2025)",
+      "url": "https://www.op.labour.gov.hk/en/what-is-abolition.html",
+      "last_verified": "2026-12-26",
+      "expected_markers": ["1 May 2025"],
+      "linked_modules": [
+        "empf_payroll/rules.py",
+        "empf_payroll/knowledge.py#abolition-of-mpf-offsetting"
+      ]
+    },
+    {
+      "id": "labour-aoa-news",
+      "authority": "Labour Department",
+      "title": "Labour Department Abolition of Offsetting Arrangement Notice",
+      "url": "https://www.labour.gov.hk/eng/news/aoa.htm",
+      "last_verified": "2026-12-26",
+      "expected_markers": ["2025"],
+      "linked_modules": [
+        "empf_payroll/knowledge.py#abolition-of-mpf-offsetting"
+      ]
+    },
+    {
+      "id": "elegislation-cap485",
+      "authority": "Hong Kong e-Legislation",
+      "title": "Cap. 485 Mandatory Provident Fund Schemes Ordinance",
+      "url": "https://www.elegislation.gov.hk/hk/cap485",
+      "last_verified": "2026-12-26",
+      "expected_markers": [],
+      "linked_modules": [
+        "empf_payroll/rules.py"
+      ]
+    },
+    {
+      "id": "elegislation-cap57",
+      "authority": "Hong Kong e-Legislation",
+      "title": "Cap. 57 Employment Ordinance",
+      "url": "https://www.elegislation.gov.hk/hk/cap57",
+      "last_verified": "2026-12-26",
+      "expected_markers": [],
+      "linked_modules": [
+        "empf_payroll/rules.py",
+        "empf_payroll/knowledge.py#abolition-of-mpf-offsetting"
+      ]
+    }
+  ]
+}

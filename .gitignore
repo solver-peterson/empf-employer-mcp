@@ -31,6 +31,7 @@ dist/
 specs/private/
 profiles/private/
 templates/private/
+knowledge/private/
 data/
 output/
 !examples/sample_payroll.csv

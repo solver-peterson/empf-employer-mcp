@@ -25,7 +25,15 @@ from .privacy import (
     serialize_template_inspection,
     serialize_validation_report,
 )
-from .rules import calculate_monthly_mandatory, parse_hkd, parse_iso_date, parse_period
+from .rules import (
+    SUPPORTED_REGIMES,
+    calculate_mpf_by_regime,
+    evaluate_employee_termination,
+    evaluate_new_hire_enrolment,
+    parse_hkd,
+    parse_iso_date,
+    parse_period,
+)
 from .validator import validate_csv, write_normalized_csv
 
 
@@ -53,19 +61,30 @@ def _cmd_calc(args: argparse.Namespace) -> int:
             _emit_json({"ok": False, "error": str(exc)})
             return 2
 
-    res = calculate_monthly_mandatory(
-        income,
-        is_new_hire=args.new_hire,
-        start_date=start_dt,
-        period=args.period,
-    )
+    try:
+        res = calculate_mpf_by_regime(
+            income,
+            regime=args.regime,
+            is_new_hire=args.new_hire,
+            start_date=start_dt,
+            period=args.period,
+            wage_period_days=args.wage_period_days,
+            working_days=args.working_days,
+        )
+    except ValueError as exc:
+        _emit_json({"ok": False, "error": str(exc)})
+        return 2
+
     out = {
         "ok": True,
+        "regime": res.regime,
         "relevant_income_hkd": f"{res.relevant_income:.2f}",
         "band": res.band,
         "employer_mandatory_hkd": f"{res.employer_mandatory:.2f}",
         "employee_mandatory_hkd": f"{res.employee_mandatory:.2f}",
         "total_mandatory_hkd": f"{res.total_mandatory:.2f}",
+        "statutory_basis_as_of": res.statutory_basis_as_of,
+        "official_sources": list(res.official_sources),
         "notes": list(res.notes),
     }
     if res.holiday is not None:
@@ -77,6 +96,91 @@ def _cmd_calc(args: argparse.Namespace) -> int:
             "ee_exempt_for_calendar_period": res.holiday.ee_exempt_for_calendar_period,
         }
     _emit_json(out)
+    return 0
+
+
+def _cmd_enrol_check(args: argparse.Namespace) -> int:
+    start_dt = parse_iso_date(args.start_date)
+    if start_dt is None:
+        _emit_json({"ok": False, "error": "--start-date must be a valid YYYY-MM-DD date"})
+        return 2
+    as_of_dt = None
+    if args.as_of_date:
+        as_of_dt = parse_iso_date(args.as_of_date)
+        if as_of_dt is None:
+            _emit_json({"ok": False, "error": "--as-of-date must be a valid YYYY-MM-DD date"})
+            return 2
+    try:
+        ev = evaluate_new_hire_enrolment(
+            start_dt,
+            age=args.age,
+            as_of_date=as_of_dt,
+            period=args.period,
+            employee_category=args.category,
+            scheme_type=args.scheme_type,
+            is_domestic_helper=args.domestic_helper,
+            expected_duration_days=args.duration_days,
+        )
+    except ValueError as exc:
+        _emit_json({"ok": False, "error": str(exc)})
+        return 2
+
+    out = {
+        "ok": True,
+        "supported": ev.supported,
+        "enrolment_required": ev.enrolment_required,
+        "recommended_regime": ev.recommended_regime,
+        "scheme_type": ev.scheme_type,
+        "employee_category": ev.employee_category,
+        "start_date": ev.start_date.isoformat(),
+        "enrolment_deadline": ev.enrolment_deadline.isoformat() if ev.enrolment_deadline else None,
+        "days_until_deadline": ev.days_until_deadline,
+        "deadline_status": ev.deadline_status,
+        "reasons": list(ev.reasons),
+        "checklist": list(ev.checklist),
+        "official_sources": list(ev.official_sources),
+        "statutory_basis_as_of": ev.statutory_basis_as_of,
+    }
+    _emit_json(out)
+    return 0
+
+
+def _cmd_termination_check(args: argparse.Namespace) -> int:
+    start_dt = parse_iso_date(args.start_date)
+    term_dt = parse_iso_date(args.termination_date)
+    if start_dt is None or term_dt is None:
+        _emit_json({"ok": False, "error": "--start-date and --termination-date must be valid YYYY-MM-DD dates"})
+        return 2
+    try:
+        ev = evaluate_employee_termination(
+            start_dt,
+            term_dt,
+            scheme_type=args.scheme_type,
+            employee_category=args.category,
+        )
+    except ValueError as exc:
+        _emit_json({"ok": False, "error": str(exc)})
+        return 2
+
+    _emit_json(
+        {
+            "ok": True,
+            "supported": ev.supported,
+            "scheme_type": ev.scheme_type,
+            "employee_category": ev.employee_category,
+            "start_date": ev.start_date.isoformat(),
+            "termination_date": ev.termination_date.isoformat(),
+            "reporting_required_to_empf": ev.reporting_required_to_empf,
+            "reporting_deadline": ev.reporting_deadline,
+            "reporting_deadline_note": ev.reporting_deadline_note,
+            "offsetting_transition_status": ev.offsetting_transition_status,
+            "offsetting_summary": ev.offsetting_summary,
+            "final_pay_exclusions": list(ev.final_pay_exclusions),
+            "checklist": list(ev.checklist),
+            "official_sources": list(ev.official_sources),
+            "statutory_basis_as_of": ev.statutory_basis_as_of,
+        }
+    )
     return 0
 
 
@@ -297,18 +401,44 @@ def _cmd_ask(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="empf-payroll",
-        description="Local-first, zero-dependency Hong Kong MPF payroll validator, template mapper & MCP server.",
+        prog="empf-employer",
+        description="Local-first, zero-dependency Hong Kong MPF employer lifecycle toolkit & MCP server.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_calc = sub.add_parser("calc", help="Calculate statutory monthly ERMC/EEMC for one income.")
-    p_calc.add_argument("--income", required=True, help="Monthly relevant income in HKD.")
+    p_calc = sub.add_parser("calc", help="Calculate statutory HK MPF across supported regimes.")
+    p_calc.add_argument("--income", required=True, help="Relevant income in HKD.")
+    p_calc.add_argument(
+        "--regime",
+        default="regular_monthly",
+        choices=sorted(SUPPORTED_REGIMES),
+        help="Calculation regime (default: regular_monthly).",
+    )
     p_calc.add_argument("--new-hire", action="store_true", help="Include 30-day holiday reminder.")
     p_calc.add_argument("--start-date", help="Optional YYYY-MM-DD employment start date.")
     p_calc.add_argument("--period", help="Optional YYYY-MM contribution period.")
+    p_calc.add_argument("--wage-period-days", type=int, help="Wage period days (for regular_non_monthly).")
+    p_calc.add_argument("--working-days", type=int, default=1, help="Working days (for casual_industry).")
     p_calc.set_defaults(func=_cmd_calc)
+
+    p_enrol = sub.add_parser("enrol-check", help="Check new-hire MPF eligibility, 60-day deadline & regime.")
+    p_enrol.add_argument("--start-date", required=True, help="Start date (YYYY-MM-DD).")
+    p_enrol.add_argument("--age", type=int, help="Optional employee age.")
+    p_enrol.add_argument("--as-of-date", help="Optional reference date (YYYY-MM-DD).")
+    p_enrol.add_argument("--period", help="Optional YYYY-MM period for holiday check.")
+    p_enrol.add_argument("--category", default="regular", choices=["regular", "casual", "self_employed"])
+    p_enrol.add_argument("--scheme-type", default="master_trust", choices=["master_trust", "industry_scheme", "orso"])
+    p_enrol.add_argument("--domestic-helper", action="store_true")
+    p_enrol.add_argument("--duration-days", type=int, help="Optional expected continuous calendar days.")
+    p_enrol.set_defaults(func=_cmd_enrol_check)
+
+    p_term = sub.add_parser("termination-check", help="Check termination reporting deadline & 2025-05-01 offsetting.")
+    p_term.add_argument("--start-date", required=True, help="Employment start date (YYYY-MM-DD).")
+    p_term.add_argument("--termination-date", required=True, help="Last date of employment (YYYY-MM-DD).")
+    p_term.add_argument("--scheme-type", default="master_trust", choices=["master_trust", "industry_scheme", "orso"])
+    p_term.add_argument("--category", default="regular", choices=["regular", "casual"])
+    p_term.set_defaults(func=_cmd_termination_check)
 
     p_val = sub.add_parser("validate", help="Validate a local monthly payroll CSV.")
     p_val.add_argument("--input", required=True, help="Path to local payroll CSV.")

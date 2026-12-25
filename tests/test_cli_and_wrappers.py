@@ -62,6 +62,18 @@ class TestCLIAndAdapters(unittest.TestCase):
         self.assertEqual(guides.returncode, 0, guides.stderr)
         self.assertIn("7,100", guides.stdout)
 
+        enrol = self._run_py(
+            "-m", "empf_payroll", "enrol-check", "--start-date", "2026-01-16", "--as-of-date", "2026-03-10"
+        )
+        self.assertEqual(enrol.returncode, 0, enrol.stderr)
+        self.assertEqual(json.loads(enrol.stdout)["enrolment_deadline"], "2026-03-16")
+
+        term = self._run_py(
+            "-m", "empf_payroll", "termination-check", "--start-date", "2022-01-01", "--termination-date", "2026-12-20"
+        )
+        self.assertEqual(term.returncode, 0, term.stderr)
+        self.assertEqual(json.loads(term.stdout)["offsetting_transition_status"], "split_pre_and_post_transition")
+
     def test_backward_compatible_script_wrappers(self) -> None:
         p1 = self._run_py(
             "scripts/mpf_validator.py",

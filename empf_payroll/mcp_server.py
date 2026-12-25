@@ -1,11 +1,12 @@
-"""Zero-dependency MCP server (JSON-RPC 2.0 over stdio) for eMPF Employer Payroll MCP.
+"""Zero-dependency MCP server (JSON-RPC 2.0 over stdio) for eMPF Employer MCP (`empf-employer-mcp`).
 
-Security & privacy invariants:
-  - 100% local execution; zero network calls; never touches portal.empf.org.hk.
-  - Default tool output is strictly anonymized via allowlist serialization
-    (zero employee_ref, zero HKID, zero salaries, zero static column values).
-  - Template header inspection never reads or returns data rows.
-  - Refuses to overwrite input CSVs, mapping profiles, or source templates.
+Covers the full Hong Kong employer MPF lifecycle locally:
+  - Enrolment eligibility, 60-day deadline & scheme regime routing (`check_new_hire_enrolment`)
+  - Exact Decimal statutory calculations across 5 regimes (`calculate_mpf`)
+  - Local payroll CSV validation & normalized export (`validate_payroll_csv`, `export_normalized_payroll_csv`)
+  - Extensible blank CSV template inspection, profile drafting & mapping
+  - Termination reporting deadline & 1 May 2025 offsetting transition (`check_employee_termination`)
+  - Source-pinned offline Hong Kong Employer & HR Knowledge Base (Tools + MCP Resources)
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from . import __version__
 from .knowledge import (
-    GUIDES,
+    get_all_guides,
     get_employer_guide,
     get_guide_by_uri,
     list_employer_guides,
@@ -38,10 +39,18 @@ from .privacy import (
     serialize_template_inspection,
     serialize_validation_report,
 )
-from .rules import calculate_monthly_mandatory, parse_hkd, parse_iso_date, parse_period
+from .rules import (
+    SUPPORTED_REGIMES,
+    calculate_mpf_by_regime,
+    evaluate_employee_termination,
+    evaluate_new_hire_enrolment,
+    parse_hkd,
+    parse_iso_date,
+    parse_period,
+)
 from .validator import validate_csv, write_normalized_csv
 
-SERVER_NAME = "empf-employer-payroll-mcp"
+SERVER_NAME = "empf-employer-mcp"
 SERVER_VERSION = __version__
 DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 SUPPORTED_PROTOCOL_VERSIONS = frozenset({"2024-11-05", "2025-03-26", "2025-06-18"})
@@ -50,32 +59,132 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "calculate_mpf",
         "description": (
-            "Calculate statutory Hong Kong MPF mandatory contributions (ERMC/EEMC) for a "
-            "monthly-paid regular employee using exact Decimal math. Optionally evaluates "
-            "the 30-day new-hire contribution holiday when start_date and period are given."
+            "Calculate statutory Hong Kong MPF mandatory contributions using exact Decimal math "
+            "across 5 supported regimes: 'regular_monthly' ($7,100/$30,000), 'regular_non_monthly' "
+            "($280/$1,000 x wage_period_days), 'self_employed_monthly', 'self_employed_yearly' "
+            "($85,200/$360,000/$18,000), and 'casual_industry' (official MPFA 9-band daily scale $10-$50)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "relevant_income_hkd": {
                     "type": "string",
-                    "description": "Monthly relevant income in HKD (e.g. '18000' or '45000.50').",
+                    "description": "Relevant income in HKD for the period (e.g. '20000' or '400000').",
+                },
+                "regime": {
+                    "type": "string",
+                    "enum": sorted(SUPPORTED_REGIMES),
+                    "description": "Calculation regime (default 'regular_monthly').",
+                    "default": "regular_monthly",
                 },
                 "is_new_hire": {
                     "type": "boolean",
-                    "description": "Optional. Includes a 30-day contribution holiday reminder.",
+                    "description": "Optional (regular_monthly). Includes a 30-day holiday reminder.",
                     "default": False,
                 },
                 "start_date": {
                     "type": "string",
-                    "description": "Optional employment start date (YYYY-MM-DD) for calendar-month holiday check.",
+                    "description": "Optional YYYY-MM-DD start date for regular_monthly calendar holiday check.",
                 },
                 "period": {
                     "type": "string",
-                    "description": "Optional contribution period (YYYY-MM) paired with start_date.",
+                    "description": "Optional YYYY-MM period paired with start_date.",
+                },
+                "wage_period_days": {
+                    "type": "integer",
+                    "description": "Required for regime='regular_non_monthly' (number of calendar days in wage period, e.g. 7 for weekly).",
+                    "minimum": 1,
+                },
+                "working_days": {
+                    "type": "integer",
+                    "description": "Optional for regime='casual_industry' (number of working days in period, default 1).",
+                    "default": 1,
+                    "minimum": 1,
                 },
             },
             "required": ["relevant_income_hkd"],
+        },
+    },
+    {
+        "name": "check_new_hire_enrolment",
+        "description": (
+            "Evaluate Hong Kong MPF enrolment eligibility, 60-day statutory deadline countdown, "
+            "30-day contribution holiday, and scheme regime routing (Master Trust, Industry Scheme "
+            "casual, Self-Employed, or explicit ORSO unsupported warning)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "start_date": {
+                    "type": "string",
+                    "description": "Employment / self-employment start date in YYYY-MM-DD format.",
+                },
+                "age": {
+                    "type": "integer",
+                    "description": "Optional employee age in years (statutory mandatory coverage is 18-64).",
+                    "minimum": 0,
+                },
+                "as_of_date": {
+                    "type": "string",
+                    "description": "Optional reference date (YYYY-MM-DD) to compute days remaining / overdue status.",
+                },
+                "period": {
+                    "type": "string",
+                    "description": "Optional YYYY-MM period to evaluate calendar-month 30-day holiday.",
+                },
+                "employee_category": {
+                    "type": "string",
+                    "enum": ["regular", "casual", "self_employed"],
+                    "default": "regular",
+                },
+                "scheme_type": {
+                    "type": "string",
+                    "enum": ["master_trust", "industry_scheme", "orso"],
+                    "default": "master_trust",
+                },
+                "is_domestic_helper": {
+                    "type": "boolean",
+                    "default": False,
+                },
+                "expected_duration_days": {
+                    "type": "integer",
+                    "description": "Optional expected continuous calendar days of employment (regular staff <60 days generally exempt).",
+                    "minimum": 1,
+                },
+            },
+            "required": ["start_date"],
+        },
+    },
+    {
+        "name": "check_employee_termination",
+        "description": (
+            "Evaluate employee termination reporting deadline (10th of next month for regular staff; "
+            "not required for Industry Scheme casual staff), final pay Relevant Income exclusions "
+            "(PILN/SP/LSP), and 1 May 2025 Abolition of MPF Offsetting transition classification."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "start_date": {
+                    "type": "string",
+                    "description": "Employment start date in YYYY-MM-DD format.",
+                },
+                "termination_date": {
+                    "type": "string",
+                    "description": "Last date of employment in YYYY-MM-DD format.",
+                },
+                "scheme_type": {
+                    "type": "string",
+                    "enum": ["master_trust", "industry_scheme", "orso"],
+                    "default": "master_trust",
+                },
+                "employee_category": {
+                    "type": "string",
+                    "enum": ["regular", "casual"],
+                    "default": "regular",
+                },
+            },
+            "required": ["start_date", "termination_date"],
         },
     },
     {
@@ -144,22 +253,9 @@ TOOLS: List[Dict[str, Any]] = [
                     "type": "string",
                     "description": "Path to the local blank CSV template.",
                 },
-                "encoding": {
-                    "type": "string",
-                    "description": "Optional encoding (default 'utf-8-sig').",
-                    "default": "utf-8-sig",
-                },
-                "delimiter": {
-                    "type": "string",
-                    "description": "Optional single-character CSV delimiter (default ',').",
-                    "default": ",",
-                },
-                "header_row_index": {
-                    "type": "integer",
-                    "description": "Optional 1-indexed header row number (default 1).",
-                    "default": 1,
-                    "minimum": 1,
-                },
+                "encoding": {"type": "string", "default": "utf-8-sig"},
+                "delimiter": {"type": "string", "default": ","},
+                "header_row_index": {"type": "integer", "default": 1, "minimum": 1},
             },
             "required": ["template_path"],
         },
@@ -174,37 +270,13 @@ TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "template_path": {
-                    "type": "string",
-                    "description": "Path to the local blank CSV template.",
-                },
-                "profile_name": {
-                    "type": "string",
-                    "description": "Name for the drafted profile.",
-                    "default": "local-custom-template",
-                },
-                "template_version": {
-                    "type": "string",
-                    "description": "Template version label (e.g. 'simplified-v1.5.1-local').",
-                    "default": "custom",
-                },
-                "encoding": {
-                    "type": "string",
-                    "default": "utf-8-sig",
-                },
-                "delimiter": {
-                    "type": "string",
-                    "default": ",",
-                },
-                "header_row_index": {
-                    "type": "integer",
-                    "default": 1,
-                    "minimum": 1,
-                },
-                "output_profile_path": {
-                    "type": "string",
-                    "description": "Optional local path to save the JSON profile draft (keep outside Git).",
-                },
+                "template_path": {"type": "string"},
+                "profile_name": {"type": "string", "default": "local-custom-template"},
+                "template_version": {"type": "string", "default": "custom"},
+                "encoding": {"type": "string", "default": "utf-8-sig"},
+                "delimiter": {"type": "string", "default": ","},
+                "header_row_index": {"type": "integer", "default": 1, "minimum": 1},
+                "output_profile_path": {"type": "string"},
             },
             "required": ["template_path"],
         },
@@ -218,14 +290,8 @@ TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "profile_path": {
-                    "type": "string",
-                    "description": "Path to the local mapping profile JSON.",
-                },
-                "template_path": {
-                    "type": "string",
-                    "description": "Optional path to the blank target CSV template.",
-                },
+                "profile_path": {"type": "string"},
+                "template_path": {"type": "string"},
             },
             "required": ["profile_path"],
         },
@@ -241,31 +307,12 @@ TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "input_path": {
-                    "type": "string",
-                    "description": "Path to the local source payroll CSV.",
-                },
-                "profile_path": {
-                    "type": "string",
-                    "description": "Path to the local mapping profile JSON.",
-                },
-                "output_path": {
-                    "type": "string",
-                    "description": "Destination path for the mapped CSV (required when dry_run is false).",
-                },
-                "template_path": {
-                    "type": "string",
-                    "description": "Optional path to the blank target CSV template.",
-                },
-                "period": {
-                    "type": "string",
-                    "description": "Optional contribution period in YYYY-MM format.",
-                },
-                "dry_run": {
-                    "type": "boolean",
-                    "description": "When true, validates and simulates mapping without writing any file.",
-                    "default": False,
-                },
+                "input_path": {"type": "string"},
+                "profile_path": {"type": "string"},
+                "output_path": {"type": "string"},
+                "template_path": {"type": "string"},
+                "period": {"type": "string"},
+                "dry_run": {"type": "boolean", "default": False},
             },
             "required": ["input_path", "profile_path"],
         },
@@ -273,29 +320,21 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "list_employer_guides",
         "description": (
-            "List all offline Hong Kong MPF & eMPF employer/HR guides in the built-in "
-            "knowledge base (who must contribute, exemptions, $7,100/$30,000 bands, "
-            "60-day enrolment, 30-day holiday, contribution day, terminations, bulk upload workflow, error codes)."
+            "List all offline source-pinned Hong Kong MPF & eMPF employer/HR guides in the "
+            "built-in knowledge base (plus any optional local guides in EMPF_EXTRA_KNOWLEDGE_DIR)."
         ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {},
-        },
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "get_employer_guide",
         "description": (
-            "Read a full offline Hong Kong MPF / eMPF employer guide by guide_id "
-            "(e.g. 'who-must-contribute', 'income-thresholds', 'new-hire-60-and-30-days', "
-            "'contribution-day-and-surcharge', 'termination-checklist', 'empf-bulk-upload-workflow', 'error-codes-and-privacy')."
+            "Read a full offline Hong Kong MPF / eMPF employer guide by guide_id with exact "
+            "official MPFA / Labour Department / Cap. 485 & Cap. 57 source URLs and last_verified date."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "guide_id": {
-                    "type": "string",
-                    "description": "Guide identifier returned by list_employer_guides.",
-                },
+                "guide_id": {"type": "string"},
             },
             "required": ["guide_id"],
         },
@@ -305,22 +344,13 @@ TOOLS: List[Dict[str, Any]] = [
         "description": (
             "Search the offline Hong Kong MPF & eMPF employer/HR knowledge base in English, "
             "Traditional Chinese, Simplified Chinese, or everyday Cantonese payroll terms "
-            "(e.g. '幾時要供', '唔使供', '免供期', '60日', '7100', '10號', '遲交', '離職')."
+            "(e.g. '幾時要供', '董事袍金', '臨時工', '取消對沖', '代通知金', '免供期')."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {
-                    "type": "string",
-                    "description": "Question or keywords from an employer or HR user.",
-                },
-                "limit": {
-                    "type": "integer",
-                    "description": "Maximum number of matching guides to return (default 3).",
-                    "default": 3,
-                    "minimum": 1,
-                    "maximum": 10,
-                },
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "default": 3, "minimum": 1, "maximum": 10},
             },
             "required": ["query"],
         },
@@ -361,6 +391,7 @@ def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
             is_error=True,
         )
 
+    regime = str(args.get("regime", "regular_monthly") or "regular_monthly").strip().lower()
     start_date_raw = args.get("start_date")
     start_dt = None
     if start_date_raw is not None and str(start_date_raw).strip() != "":
@@ -380,19 +411,34 @@ def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
         except ValueError as exc:
             return _text_result({"ok": False, "error": str(exc)}, is_error=True)
 
-    result = calculate_monthly_mandatory(
-        income,
-        is_new_hire=bool(args.get("is_new_hire", False)),
-        start_date=start_dt,
-        period=period,
-    )
+    wage_period_days = args.get("wage_period_days")
+    working_days = args.get("working_days", 1)
+    try:
+        if wage_period_days is not None:
+            wage_period_days = _validate_positive_int(wage_period_days, "wage_period_days")
+        working_days_int = _validate_positive_int(working_days, "working_days")
+        result = calculate_mpf_by_regime(
+            income,
+            regime=regime,
+            is_new_hire=bool(args.get("is_new_hire", False)),
+            start_date=start_dt,
+            period=period,
+            wage_period_days=wage_period_days,
+            working_days=working_days_int,
+        )
+    except ValueError as exc:
+        return _text_result({"ok": False, "error": str(exc)}, is_error=True)
+
     payload: Dict[str, Any] = {
         "ok": True,
+        "regime": result.regime,
         "relevant_income_hkd": f"{result.relevant_income:.2f}",
         "band": result.band,
         "employer_mandatory_hkd": f"{result.employer_mandatory:.2f}",
         "employee_mandatory_hkd": f"{result.employee_mandatory:.2f}",
         "total_mandatory_hkd": f"{result.total_mandatory:.2f}",
+        "statutory_basis_as_of": result.statutory_basis_as_of,
+        "official_sources": list(result.official_sources),
         "notes": list(result.notes),
     }
     if result.holiday is not None:
@@ -404,6 +450,120 @@ def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
             "ee_exempt_for_calendar_period": result.holiday.ee_exempt_for_calendar_period,
         }
     return _text_result(payload)
+
+
+def _call_check_new_hire_enrolment(args: Dict[str, Any]) -> Dict[str, Any]:
+    raw_start = _require_str(args, "start_date")
+    if not raw_start:
+        return _text_result({"ok": False, "error": "start_date is required (YYYY-MM-DD)"}, is_error=True)
+    start_dt = parse_iso_date(raw_start)
+    if start_dt is None:
+        return _text_result({"ok": False, "error": "start_date must be a valid YYYY-MM-DD date"}, is_error=True)
+
+    as_of_dt = None
+    raw_as_of = _require_str(args, "as_of_date")
+    if raw_as_of:
+        as_of_dt = parse_iso_date(raw_as_of)
+        if as_of_dt is None:
+            return _text_result({"ok": False, "error": "as_of_date must be a valid YYYY-MM-DD date"}, is_error=True)
+
+    period = _require_str(args, "period")
+    age = args.get("age")
+    if age is not None and (not isinstance(age, int) or isinstance(age, bool) or age < 0):
+        return _text_result({"ok": False, "error": "age must be a non-negative integer"}, is_error=True)
+
+    duration = args.get("expected_duration_days")
+    if duration is not None:
+        try:
+            duration = _validate_positive_int(duration, "expected_duration_days")
+        except ValueError as exc:
+            return _text_result({"ok": False, "error": str(exc)}, is_error=True)
+
+    try:
+        ev = evaluate_new_hire_enrolment(
+            start_dt,
+            age=age,
+            as_of_date=as_of_dt,
+            period=period,
+            employee_category=str(args.get("employee_category", "regular") or "regular"),
+            scheme_type=str(args.get("scheme_type", "master_trust") or "master_trust"),
+            is_domestic_helper=bool(args.get("is_domestic_helper", False)),
+            expected_duration_days=duration,
+        )
+    except ValueError as exc:
+        return _text_result({"ok": False, "error": str(exc)}, is_error=True)
+
+    payload: Dict[str, Any] = {
+        "ok": True,
+        "supported": ev.supported,
+        "enrolment_required": ev.enrolment_required,
+        "recommended_regime": ev.recommended_regime,
+        "scheme_type": ev.scheme_type,
+        "employee_category": ev.employee_category,
+        "start_date": ev.start_date.isoformat(),
+        "enrolment_deadline": ev.enrolment_deadline.isoformat() if ev.enrolment_deadline else None,
+        "days_until_deadline": ev.days_until_deadline,
+        "deadline_status": ev.deadline_status,
+        "reasons": list(ev.reasons),
+        "checklist": list(ev.checklist),
+        "official_sources": list(ev.official_sources),
+        "statutory_basis_as_of": ev.statutory_basis_as_of,
+    }
+    if ev.holiday is not None:
+        payload["holiday_evaluation"] = {
+            "day_30_date": ev.holiday.day_30_date.isoformat(),
+            "first_calendar_ee_period": ev.holiday.first_calendar_ee_period,
+            "period": ev.holiday.period,
+            "ee_exempt_for_calendar_period": ev.holiday.ee_exempt_for_calendar_period,
+        }
+    return _text_result(payload)
+
+
+def _call_check_employee_termination(args: Dict[str, Any]) -> Dict[str, Any]:
+    raw_start = _require_str(args, "start_date")
+    raw_term = _require_str(args, "termination_date")
+    if not raw_start or not raw_term:
+        return _text_result(
+            {"ok": False, "error": "start_date and termination_date are required (YYYY-MM-DD)"},
+            is_error=True,
+        )
+    start_dt = parse_iso_date(raw_start)
+    term_dt = parse_iso_date(raw_term)
+    if start_dt is None or term_dt is None:
+        return _text_result(
+            {"ok": False, "error": "start_date and termination_date must be valid YYYY-MM-DD dates"},
+            is_error=True,
+        )
+
+    try:
+        ev = evaluate_employee_termination(
+            start_dt,
+            term_dt,
+            scheme_type=str(args.get("scheme_type", "master_trust") or "master_trust"),
+            employee_category=str(args.get("employee_category", "regular") or "regular"),
+        )
+    except ValueError as exc:
+        return _text_result({"ok": False, "error": str(exc)}, is_error=True)
+
+    return _text_result(
+        {
+            "ok": True,
+            "supported": ev.supported,
+            "scheme_type": ev.scheme_type,
+            "employee_category": ev.employee_category,
+            "start_date": ev.start_date.isoformat(),
+            "termination_date": ev.termination_date.isoformat(),
+            "reporting_required_to_empf": ev.reporting_required_to_empf,
+            "reporting_deadline": ev.reporting_deadline,
+            "reporting_deadline_note": ev.reporting_deadline_note,
+            "offsetting_transition_status": ev.offsetting_transition_status,
+            "offsetting_summary": ev.offsetting_summary,
+            "final_pay_exclusions": list(ev.final_pay_exclusions),
+            "checklist": list(ev.checklist),
+            "official_sources": list(ev.official_sources),
+            "statutory_basis_as_of": ev.statutory_basis_as_of,
+        }
+    )
 
 
 def _call_validate_payroll_csv(args: Dict[str, Any]) -> Dict[str, Any]:
@@ -678,7 +838,7 @@ def _call_get_employer_guide(args: Dict[str, Any]) -> Dict[str, Any]:
             {
                 "ok": False,
                 "error": f"Unknown guide_id: '{guide_id}'",
-                "available_guide_ids": [g.guide_id for g in GUIDES],
+                "available_guide_ids": [g.guide_id for g in get_all_guides()],
             },
             is_error=True,
         )
@@ -699,6 +859,8 @@ def _call_search_employer_knowledge(args: Dict[str, Any]) -> Dict[str, Any]:
 
 _TOOL_HANDLERS: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {
     "calculate_mpf": _call_calculate_mpf,
+    "check_new_hire_enrolment": _call_check_new_hire_enrolment,
+    "check_employee_termination": _call_check_employee_termination,
     "validate_payroll_csv": _call_validate_payroll_csv,
     "export_normalized_payroll_csv": _call_export_normalized_csv,
     "inspect_template_headers": _call_inspect_template_headers,
@@ -730,7 +892,6 @@ def handle_request(req: Any) -> Optional[Dict[str, Any]]:
             "error": {"code": -32600, "message": "Invalid Request"},
         }
 
-    # Notifications (no id) require no response.
     if req_id is None:
         return None
 
@@ -777,7 +938,7 @@ def handle_request(req: Any) -> Optional[Dict[str, Any]]:
                         "description": g.summary,
                         "mimeType": "text/markdown",
                     }
-                    for g in GUIDES
+                    for g in get_all_guides()
                 ]
             },
         }
