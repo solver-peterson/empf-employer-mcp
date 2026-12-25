@@ -12,6 +12,33 @@ An open-source, **local-first, privacy-preserving** Hong Kong MPF **full employe
 
 ---
 
+## One-Click AI Setup & Ready-to-Use Prompts (No Coding Required)
+
+### Step 1: Paste this prompt into your AI assistant (Claude Code / Cursor / Codex / OpenCode / Antigravity)
+
+```text
+Please install and configure the open-source Hong Kong MPF toolkit https://github.com/solver-peterson/empf-employer-mcp locally for me:
+1. Clone the repository to my local machine (requires only Python 3.9+, zero third-party dependencies).
+2. Run `python3 -m unittest discover -s tests -p 'test_*.py'` to verify everything passes.
+3. Add the local MCP server (`python3 <repo_path>/scripts/mcp_server.py`) to my AI client's MCP configuration and tell me if I need to restart the app.
+4. Remind me to keep all real employee payroll CSVs strictly local and never paste employee names, HKIDs, or individual salaries into chat.
+```
+
+### Step 2: Copy-paste everyday prompts for Bosses & HR
+
+- **New-hire enrolment & 30-day holiday**:
+  > "We hired a new employee on 2026-01-16. What is the 60-day MPF enrolment deadline, and do we deduct employee MPF for 2026-02?"
+- **Multi-regime MPF calculator**:
+  > "Use `calculate_mpf` to calculate: (1) monthly regular staff earning HK$20,000 hired 2026-01-16 for period 2026-02, (2) self-employed person earning HK$400,000/year, and (3) catering Industry Scheme casual worker earning HK$5,000 across 5 working days."
+- **Local payroll CSV validation (zero PII sent to AI)**:
+  > "Validate my local payroll file `~/Desktop/2026-12_payroll.csv` for period `2026-12` in anonymized summary mode. Show me the totals, due date, and any row error codes without printing employee IDs or individual salaries."
+- **Termination & 1 May 2025 offsetting check**:
+  > "An employee hired on 2022-01-01 is leaving on 2026-12-20. When must we report termination to eMPF, are payment in lieu of notice and severance excluded from Relevant Income, and how does the 1 May 2025 offsetting abolition apply?"
+- **Map your blank official eMPF template locally**:
+  > "Inspect ONLY the header row of my blank CSV template at `~/Documents/mpf/blank.csv` and draft a local mapping profile at `~/Documents/mpf/profile.local.json`."
+
+---
+
 ## Supported Schemes & Explicit Exclusions (Support Matrix)
 
 By **30 April 2026**, all **12 Hong Kong MPF trustees** completed phased onboarding onto the central eMPF Platform (HSBC, Hang Seng, Manulife, AIA, Sun Life, BOCI-Prudential, BCT / former Principal, BEA, Fidelity, Haitong, etc.). Applicability therefore depends on **scheme & employee category**, not trustee brand:
