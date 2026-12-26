@@ -1,10 +1,11 @@
 """Zero-dependency Streamable HTTP Remote MCP server (Zero-PII subset only).
 
-Designed for one-URL cloud hosting (e.g., Vercel serverless `api/mcp.py` or local HTTP):
-  - Exposes ONLY the 6 stateless, Zero-PII tools + 12 public offline knowledge resources.
+Designed for one-URL cloud hosting (e.g., Cloud Run, Vercel serverless `api/mcp.py`, or local HTTP):
+  - Exposes ONLY the 7 stateless, Zero-PII tools + 12 public offline knowledge resources.
   - Strictly blocks all local file/CSV tools (returning JSON-RPC -32602 with PDPO guidance)
     so no employee payroll CSV or PII is ever uploaded to or processed by a remote server.
   - Enforces a 64 KB maximum POST body size and returns clean CORS & Streamable HTTP responses.
+  - Optionally serves a static web directory only when `EMPF_WEB_DIR` is explicitly configured.
 """
 
 from __future__ import annotations
@@ -12,7 +13,9 @@ from __future__ import annotations
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import unquote, urlsplit
 
 from . import __version__
 from .knowledge import get_all_guides
@@ -28,11 +31,38 @@ REMOTE_ZERO_PII_TOOL_NAMES = frozenset(
         "calculate_mpf",
         "check_new_hire_enrolment",
         "check_employee_termination",
+        "get_portal_entry_guide",
         "list_employer_guides",
         "get_employer_guide",
         "search_employer_knowledge",
     }
 )
+
+def _get_web_dir() -> Optional[Path]:
+    raw = os.environ.get("EMPF_WEB_DIR", "").strip()
+    if not raw:
+        return None
+    candidate = Path(raw)
+    return candidate if candidate.is_dir() else None
+
+
+_MCP_PATHS = frozenset({"/mcp", "/mcp/", "/mcp/employer", "/mcp/employer/"})
+_SPA_ROUTES = frozenset({"/", "/calculator", "/new-hire", "/termination", "/personal"})
+_MIME_TYPES: Dict[str, str] = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".txt": "text/plain; charset=utf-8",
+}
+_SECURITY_HEADERS: Dict[str, str] = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+}
 
 _CORS_HEADERS: Dict[str, str] = {
     "Access-Control-Allow-Origin": "*",
@@ -149,19 +179,103 @@ def handle_http_mcp(
     return _json_response(200, resp)
 
 
-class RemoteMCPHTTPRequestHandler(BaseHTTPRequestHandler):
-    """Stdlib BaseHTTPRequestHandler compatible with both local dev and Vercel Python runtime."""
+def _resolve_static_web_asset(raw_path: str) -> Optional[Tuple[int, Dict[str, str], bytes]]:
+    """Safely resolve SPA routes and static web assets under EMPF_WEB_DIR, or return None if unhandled."""
+    web_dir = _get_web_dir()
+    if web_dir is None:
+        return None
+    normalized = raw_path if raw_path == "/" else raw_path.rstrip("/")
+    web_root = web_dir.resolve()
+    target: Optional[Path] = None
 
-    def _dispatch(self) -> None:
-        content_length = int(self.headers.get("Content-Length", "0") or "0")
-        body = self.rfile.read(min(content_length, MAX_HTTP_BODY_BYTES + 1)) if content_length > 0 else b""
-        status, headers, resp_body = handle_http_mcp(self.command, body)
+    if normalized in _SPA_ROUTES:
+        candidate = (web_root / "index.html").resolve()
+        if candidate.is_file():
+            target = candidate
+    elif raw_path == "/favicon.svg":
+        candidate = (web_root / "favicon.svg").resolve()
+        if candidate.is_file():
+            target = candidate
+    elif raw_path.startswith("/assets/"):
+        rel = raw_path[len("/assets/"):]
+        if not rel or "\x00" in rel:
+            return _json_response(404, {"ok": False, "error": "Not found"})
+        candidate = (web_root / "assets" / rel).resolve()
+        try:
+            in_root = os.path.commonpath([str(web_root / "assets"), str(candidate)]) == str(web_root / "assets")
+        except ValueError:
+            in_root = False
+        if not in_root or not candidate.is_file():
+            return _json_response(404, {"ok": False, "error": "Not found"})
+        target = candidate
+    else:
+        return None
+
+    if target is None:
+        return _json_response(404, {"ok": False, "error": "Not found"})
+
+    body = target.read_bytes()
+    content_type = _MIME_TYPES.get(target.suffix.lower(), "application/octet-stream")
+    headers = {
+        **_SECURITY_HEADERS,
+        "Content-Type": content_type,
+        "Content-Length": str(len(body)),
+        "Cache-Control": "no-cache",
+    }
+    return 200, headers, body
+
+
+class RemoteMCPHTTPRequestHandler(BaseHTTPRequestHandler):
+    """Stdlib BaseHTTPRequestHandler compatible with both local dev, Cloud Run, and Vercel."""
+
+    def _send_tuple(self, status: int, headers: Dict[str, str], body: bytes, *, send_body: bool = True) -> None:
         self.send_response(status)
         for key, value in headers.items():
             self.send_header(key, value)
         self.end_headers()
-        if resp_body:
-            self.wfile.write(resp_body)
+        if send_body and body:
+            self.wfile.write(body)
+
+    def _dispatch(self) -> None:
+        raw_path = unquote(urlsplit(self.path or "/").path or "/")
+        if raw_path.startswith("/mcp/personal"):
+            status, headers, resp_body = _json_response(
+                404,
+                {"ok": False, "error": "Personal MCP endpoint is not yet available."},
+            )
+            self._send_tuple(status, headers, resp_body, send_body=self.command != "HEAD")
+            return
+
+        if self.command in ("GET", "HEAD"):
+            if raw_path in _MCP_PATHS:
+                status, headers, resp_body = handle_http_mcp("GET", b"")
+                self._send_tuple(status, headers, resp_body, send_body=self.command != "HEAD")
+                return
+            static_resp = _resolve_static_web_asset(raw_path)
+            if static_resp is not None:
+                status, headers, resp_body = static_resp
+                self._send_tuple(status, headers, resp_body, send_body=self.command != "HEAD")
+                return
+            if raw_path == "/" and _get_web_dir() is None:
+                status, headers, resp_body = handle_http_mcp("GET", b"")
+                self._send_tuple(status, headers, resp_body, send_body=self.command != "HEAD")
+                return
+            status, headers, resp_body = _json_response(404, {"ok": False, "error": "Not found"})
+            self._send_tuple(status, headers, resp_body, send_body=self.command != "HEAD")
+            return
+
+        if raw_path not in _MCP_PATHS and raw_path != "/":
+            status, headers, resp_body = _json_response(404, {"ok": False, "error": "Not found"})
+            self._send_tuple(status, headers, resp_body)
+            return
+
+        content_length = int(self.headers.get("Content-Length", "0") or "0")
+        body = self.rfile.read(min(content_length, MAX_HTTP_BODY_BYTES + 1)) if content_length > 0 else b""
+        status, headers, resp_body = handle_http_mcp(self.command, body)
+        self._send_tuple(status, headers, resp_body)
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self._dispatch()
 
     def do_OPTIONS(self) -> None:  # noqa: N802
         self._dispatch()
@@ -180,7 +294,7 @@ class RemoteMCPHTTPRequestHandler(BaseHTTPRequestHandler):
         return
 
 
-def create_http_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
+def create_http_server(host: str = "127.0.0.1", port: int = 8890) -> ThreadingHTTPServer:
     """Create a local ThreadingHTTPServer serving the Zero-PII Streamable HTTP MCP endpoint."""
     return ThreadingHTTPServer((host, port), RemoteMCPHTTPRequestHandler)
 
@@ -190,7 +304,7 @@ def serve_remote_http(host: str = "127.0.0.1", port: Optional[int] = None) -> in
 
     Respects the PORT environment variable (Cloud Run standard) when port is omitted.
     """
-    resolved_port = port if port is not None else int(os.environ.get("PORT", "8765"))
+    resolved_port = port if port is not None else int(os.environ.get("PORT", "8890"))
     server = create_http_server(host=host, port=resolved_port)
     actual_host, actual_port = server.server_address[:2]
     print(

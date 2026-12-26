@@ -32,6 +32,7 @@ from .mapper import (
     map_to_template_csv,
     validate_mapping_profile,
 )
+from .portal_guide import PORTAL_SCENARIOS, build_portal_entry_guide
 from .privacy import (
     atomic_write_text,
     check_overwrite_protection,
@@ -39,16 +40,22 @@ from .privacy import (
     serialize_template_inspection,
     serialize_validation_report,
 )
+from decimal import Decimal
 from .rules import (
     SUPPORTED_REGIMES,
     calculate_mpf_by_regime,
+    calculate_voluntary_contributions,
+    compute_relevant_income_breakdown,
     evaluate_employee_termination,
+    evaluate_late_payment_surcharge,
     evaluate_new_hire_enrolment,
     get_staleness_warning,
     parse_hkd,
     parse_iso_date,
     parse_period,
+    resolve_contribution_due_date,
 )
+from datetime import date
 from .validator import validate_csv, write_normalized_csv
 
 SERVER_NAME = "empf-employer-mcp"
@@ -102,6 +109,12 @@ TOOLS: List[Dict[str, Any]] = [
                     "default": 1,
                     "minimum": 1,
                 },
+                "er_voluntary_hkd": {"type": "string", "description": "Optional fixed employer voluntary contribution (ERVC) in HKD."},
+                "er_voluntary_rate_pct": {"type": "string", "description": "Optional uncapped employer voluntary rate (% of relevant income)."},
+                "ee_voluntary_hkd": {"type": "string", "description": "Optional fixed employee voluntary contribution (EEVC) in HKD."},
+                "ee_voluntary_rate_pct": {"type": "string", "description": "Optional uncapped employee voluntary rate (% of relevant income)."},
+                "payment_date": {"type": "string", "description": "Optional actual/planned payment date (YYYY-MM-DD) to check late 5% statutory surcharge."},
+                "income_breakdown": {"type": "object", "description": "Optional pay items dict (base_salary, commission, bonus, allowances, overtime_pay, leave_pay, payment_in_lieu_of_notice, severance_payment, long_service_payment)."},
             },
             "required": ["relevant_income_hkd"],
         },
@@ -152,6 +165,16 @@ TOOLS: List[Dict[str, Any]] = [
                     "description": "Optional expected continuous calendar days of employment (regular staff <60 days generally exempt).",
                     "minimum": 1,
                 },
+                "overseas_visa_months": {
+                    "type": "integer",
+                    "description": "Optional permitted stay in months on Immigration visa/permit (<= 13 months generally exempt under Cap. 485 s.4(3)).",
+                    "minimum": 1,
+                },
+                "has_overseas_retirement_scheme": {
+                    "type": "boolean",
+                    "description": "Optional flag if expatriate employee is covered by an overseas retirement scheme.",
+                    "default": False,
+                },
             },
             "required": ["start_date"],
         },
@@ -186,6 +209,76 @@ TOOLS: List[Dict[str, Any]] = [
                 },
             },
             "required": ["start_date", "termination_date"],
+        },
+    },
+    {
+        "name": "get_portal_entry_guide",
+        "description": (
+            "Generate a manual eMPF Employer Portal (portal.empf.org.hk) entry checklist with "
+            "verified public navigation paths and copy-ready field values (including leaving EEMC "
+            "blank during the 30-day contribution holiday). Stateless, Zero-PII, and never "
+            "automates login, iAM Smart, or OTP."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenario": {
+                    "type": "string",
+                    "enum": sorted(PORTAL_SCENARIOS),
+                    "default": "monthly_contribution",
+                    "description": "Employer portal workflow: monthly_contribution, new_hire_enrolment, or employee_termination.",
+                },
+                "relevant_income_hkd": {
+                    "type": "string",
+                    "description": "Required for monthly_contribution. Relevant income in HKD.",
+                },
+                "regime": {
+                    "type": "string",
+                    "enum": sorted(SUPPORTED_REGIMES),
+                    "default": "regular_monthly",
+                },
+                "is_new_hire": {"type": "boolean", "default": False},
+                "start_date": {
+                    "type": "string",
+                    "description": "YYYY-MM-DD employment start date (required for new_hire_enrolment & employee_termination; optional for monthly_contribution holiday check).",
+                },
+                "period": {
+                    "type": "string",
+                    "description": "Optional YYYY-MM contribution period (computes contribution due date and holiday check).",
+                },
+                "wage_period_days": {"type": "integer", "minimum": 1},
+                "working_days": {"type": "integer", "default": 1, "minimum": 1},
+                "termination_date": {
+                    "type": "string",
+                    "description": "Required for employee_termination (YYYY-MM-DD).",
+                },
+                "as_of_date": {
+                    "type": "string",
+                    "description": "Optional YYYY-MM-DD reference date for new_hire_enrolment countdown.",
+                },
+                "age": {"type": "integer", "minimum": 0},
+                "employee_category": {
+                    "type": "string",
+                    "enum": ["regular", "casual", "self_employed"],
+                    "default": "regular",
+                },
+                "scheme_type": {
+                    "type": "string",
+                    "enum": ["master_trust", "industry_scheme", "orso"],
+                    "default": "master_trust",
+                },
+                "is_domestic_helper": {"type": "boolean", "default": False},
+                "expected_duration_days": {"type": "integer", "minimum": 1},
+                "er_voluntary_hkd": {"type": "string"},
+                "er_voluntary_rate_pct": {"type": "string"},
+                "ee_voluntary_hkd": {"type": "string"},
+                "ee_voluntary_rate_pct": {"type": "string"},
+                "payment_date": {"type": "string"},
+                "income_breakdown": {"type": "object"},
+                "overseas_visa_months": {"type": "integer", "minimum": 1},
+                "has_overseas_retirement_scheme": {"type": "boolean", "default": False},
+            },
+            "required": ["scenario"],
         },
     },
     {
@@ -359,8 +452,155 @@ TOOLS: List[Dict[str, Any]] = [
 ]
 
 
+_BASE_OUTPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {"ok": {"type": "boolean"}},
+    "required": ["ok"],
+    "additionalProperties": True,
+}
+
+_TOOL_OUTPUT_SCHEMAS: Dict[str, Dict[str, Any]] = {
+    "calculate_mpf": {
+        "type": "object",
+        "properties": {
+            "ok": {"type": "boolean"},
+            "regime": {"type": "string"},
+            "relevant_income_hkd": {"type": "string"},
+            "band": {"type": "string"},
+            "employer_mandatory_hkd": {"type": "string"},
+            "employee_mandatory_hkd": {"type": "string"},
+            "total_mandatory_hkd": {"type": "string"},
+            "contribution_due_date": {"type": ["string", "null"]},
+            "contribution_due_date_note": {"type": ["string", "null"]},
+            "statutory_basis_as_of": {"type": "string"},
+            "staleness_warning": {"type": ["string", "null"]},
+            "official_sources": {"type": "array", "items": {"type": "string"}},
+            "notes": {"type": "array", "items": {"type": "string"}},
+            "holiday_evaluation": {"type": "object"},
+        },
+        "required": [
+            "ok",
+            "regime",
+            "relevant_income_hkd",
+            "band",
+            "employer_mandatory_hkd",
+            "employee_mandatory_hkd",
+            "total_mandatory_hkd",
+        ],
+        "additionalProperties": True,
+    },
+    "check_new_hire_enrolment": {
+        "type": "object",
+        "properties": {
+            "ok": {"type": "boolean"},
+            "supported": {"type": "boolean"},
+            "enrolment_required": {"type": ["boolean", "null"]},
+            "recommended_regime": {"type": "string"},
+            "enrolment_deadline": {"type": ["string", "null"]},
+            "days_until_deadline": {"type": ["integer", "null"]},
+            "deadline_status": {"type": "string"},
+            "reasons": {"type": "array", "items": {"type": "string"}},
+            "checklist": {"type": "array", "items": {"type": "string"}},
+            "official_sources": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["ok", "supported", "recommended_regime", "deadline_status"],
+        "additionalProperties": True,
+    },
+    "check_employee_termination": {
+        "type": "object",
+        "properties": {
+            "ok": {"type": "boolean"},
+            "supported": {"type": "boolean"},
+            "reporting_required_to_empf": {"type": "boolean"},
+            "reporting_deadline": {"type": ["string", "null"]},
+            "offsetting_transition_status": {"type": "string"},
+            "offsetting_summary": {"type": "string"},
+            "final_pay_exclusions": {"type": "array", "items": {"type": "string"}},
+            "checklist": {"type": "array", "items": {"type": "string"}},
+            "official_sources": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["ok", "supported", "reporting_required_to_empf", "offsetting_transition_status"],
+        "additionalProperties": True,
+    },
+    "get_portal_entry_guide": {
+        "type": "object",
+        "properties": {
+            "ok": {"type": "boolean"},
+            "scenario": {"type": "string"},
+            "supported": {"type": "boolean"},
+            "portal_path": {"type": "object"},
+            "field_entries": {"type": "array", "items": {"type": "object"}},
+            "calculation": {"type": "object"},
+            "evaluation": {"type": "object"},
+            "steps_zh_hant": {"type": "array", "items": {"type": "string"}},
+            "steps_en": {"type": "array", "items": {"type": "string"}},
+            "human_review_required": {"type": "boolean"},
+            "official_sources": {"type": "array", "items": {"type": "string"}},
+            "statutory_basis_as_of": {"type": "string"},
+            "staleness_warning": {"type": ["string", "null"]},
+        },
+        "required": [
+            "ok",
+            "scenario",
+            "supported",
+            "portal_path",
+            "field_entries",
+            "human_review_required",
+        ],
+        "additionalProperties": True,
+    },
+    "validate_payroll_csv": _BASE_OUTPUT_SCHEMA,
+    "export_normalized_payroll_csv": {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}, "exported": {"type": "boolean"}, "output_path": {"type": "string"}},
+        "required": ["ok"],
+        "additionalProperties": True,
+    },
+    "inspect_template_headers": {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}, "column_count": {"type": "integer"}, "headers": {"type": "array", "items": {"type": "string"}}},
+        "required": ["ok"],
+        "additionalProperties": True,
+    },
+    "draft_mapping_profile": {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}, "saved": {"type": "boolean"}, "profile_draft": {"type": "object"}},
+        "required": ["ok"],
+        "additionalProperties": True,
+    },
+    "validate_mapping_profile": _BASE_OUTPUT_SCHEMA,
+    "export_mapped_template_csv": {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}, "dry_run": {"type": "boolean"}, "exported": {"type": "boolean"}},
+        "required": ["ok"],
+        "additionalProperties": True,
+    },
+    "list_employer_guides": {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}, "count": {"type": "integer"}, "guides": {"type": "array", "items": {"type": "object"}}},
+        "required": ["ok", "count", "guides"],
+        "additionalProperties": True,
+    },
+    "get_employer_guide": {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}, "guide_id": {"type": "string"}, "content_md": {"type": "string"}},
+        "required": ["ok"],
+        "additionalProperties": True,
+    },
+    "search_employer_knowledge": {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}, "query": {"type": "string"}, "matches": {"type": "array", "items": {"type": "object"}}},
+        "required": ["ok"],
+        "additionalProperties": True,
+    },
+}
+
+for _tool in TOOLS:
+    _tool["outputSchema"] = _TOOL_OUTPUT_SCHEMAS.get(_tool["name"], _BASE_OUTPUT_SCHEMA)
+
+
 def _text_result(payload: Dict[str, Any], *, is_error: bool = False) -> Dict[str, Any]:
-    return {
+    result: Dict[str, Any] = {
         "content": [
             {
                 "type": "text",
@@ -369,6 +609,9 @@ def _text_result(payload: Dict[str, Any], *, is_error: bool = False) -> Dict[str
         ],
         "isError": is_error,
     }
+    if not is_error:
+        result["structuredContent"] = payload
+    return result
 
 
 def _require_str(args: Dict[str, Any], key: str) -> Optional[str]:
@@ -385,7 +628,17 @@ def _validate_positive_int(value: Any, name: str) -> int:
 
 
 def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
-    income = parse_hkd(args.get("relevant_income_hkd"))
+    breakdown_result = None
+    raw_income = args.get("relevant_income_hkd")
+    if isinstance(args.get("income_breakdown"), dict) and args["income_breakdown"]:
+        try:
+            breakdown_result = compute_relevant_income_breakdown(args["income_breakdown"])
+        except ValueError as exc:
+            return _text_result({"ok": False, "error": str(exc)}, is_error=True)
+        if raw_income is None or str(raw_income).strip() == "":
+            raw_income = breakdown_result["relevant_income_hkd"]
+
+    income = parse_hkd(raw_income)
     if income is None or income < 0:
         return _text_result(
             {"ok": False, "error": "relevant_income_hkd must be a non-negative HKD decimal"},
@@ -412,6 +665,21 @@ def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
         except ValueError as exc:
             return _text_result({"ok": False, "error": str(exc)}, is_error=True)
 
+    payment_date_raw = args.get("payment_date")
+    pay_dt = None
+    if payment_date_raw is not None and str(payment_date_raw).strip() != "":
+        pay_dt = parse_iso_date(str(payment_date_raw))
+        if pay_dt is None:
+            return _text_result(
+                {"ok": False, "error": "payment_date must be a valid YYYY-MM-DD calendar date"},
+                is_error=True,
+            )
+        if period is None:
+            return _text_result(
+                {"ok": False, "error": "period is required when payment_date is supplied"},
+                is_error=True,
+            )
+
     wage_period_days = args.get("wage_period_days")
     working_days = args.get("working_days", 1)
     try:
@@ -427,6 +695,14 @@ def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
             wage_period_days=wage_period_days,
             working_days=working_days_int,
         )
+        vol = calculate_voluntary_contributions(
+            result.relevant_income,
+            er_voluntary_hkd=args.get("er_voluntary_hkd"),
+            er_voluntary_rate_pct=args.get("er_voluntary_rate_pct"),
+            ee_voluntary_hkd=args.get("ee_voluntary_hkd"),
+            ee_voluntary_rate_pct=args.get("ee_voluntary_rate_pct"),
+            er_mandatory_hkd=result.employer_mandatory,
+        )
     except ValueError as exc:
         return _text_result({"ok": False, "error": str(exc)}, is_error=True)
 
@@ -434,6 +710,19 @@ def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
     notes_list = list(result.notes)
     if stale_warn:
         notes_list.append(stale_warn)
+
+    due_info = resolve_contribution_due_date(period, start_date=start_dt, regime=result.regime) if period is not None else None
+    due_date = due_info["effective_due_date"] if due_info else None
+    due_date_note = due_info["note_en"] if due_info else None
+    vol_total_dec = Decimal(vol["total_voluntary_hkd"])
+    late_payment = None
+    if pay_dt is not None and due_info is not None:
+        late_payment = evaluate_late_payment_surcharge(
+            mandatory_total=result.total_mandatory,
+            effective_due_date=date.fromisoformat(due_info["effective_due_date"]),
+            payment_date=pay_dt,
+            voluntary_total=vol_total_dec,
+        )
 
     payload: Dict[str, Any] = {
         "ok": True,
@@ -443,6 +732,17 @@ def _call_calculate_mpf(args: Dict[str, Any]) -> Dict[str, Any]:
         "employer_mandatory_hkd": f"{result.employer_mandatory:.2f}",
         "employee_mandatory_hkd": f"{result.employee_mandatory:.2f}",
         "total_mandatory_hkd": f"{result.total_mandatory:.2f}",
+        "employer_voluntary_hkd": vol["employer_voluntary_hkd"],
+        "employee_voluntary_hkd": vol["employee_voluntary_hkd"],
+        "total_voluntary_hkd": vol["total_voluntary_hkd"],
+        "grand_total_hkd": f"{(result.total_mandatory + vol_total_dec):.2f}",
+        "exceeds_15pct_tax_deduction_cap": vol["exceeds_15pct_tax_deduction_cap"],
+        "contribution_due_date": due_date,
+        "standard_period_due_date": due_info["standard_effective_due_date"] if due_info else None,
+        "is_first_contribution_grace": bool(due_info["is_first_contribution_grace"]) if due_info else False,
+        "contribution_due_date_note": due_date_note,
+        "late_payment": late_payment,
+        "income_breakdown": breakdown_result,
         "statutory_basis_as_of": result.statutory_basis_as_of,
         "staleness_warning": stale_warn,
         "official_sources": list(result.official_sources),
@@ -486,6 +786,13 @@ def _call_check_new_hire_enrolment(args: Dict[str, Any]) -> Dict[str, Any]:
         except ValueError as exc:
             return _text_result({"ok": False, "error": str(exc)}, is_error=True)
 
+    visa_months = args.get("overseas_visa_months")
+    if visa_months is not None:
+        try:
+            visa_months = _validate_positive_int(visa_months, "overseas_visa_months")
+        except ValueError as exc:
+            return _text_result({"ok": False, "error": str(exc)}, is_error=True)
+
     try:
         ev = evaluate_new_hire_enrolment(
             start_dt,
@@ -496,6 +803,8 @@ def _call_check_new_hire_enrolment(args: Dict[str, Any]) -> Dict[str, Any]:
             scheme_type=str(args.get("scheme_type", "master_trust") or "master_trust"),
             is_domestic_helper=bool(args.get("is_domestic_helper", False)),
             expected_duration_days=duration,
+            overseas_visa_months=visa_months,
+            has_overseas_retirement_scheme=bool(args.get("has_overseas_retirement_scheme", False)),
         )
     except ValueError as exc:
         return _text_result({"ok": False, "error": str(exc)}, is_error=True)
@@ -866,10 +1175,44 @@ def _call_search_employer_knowledge(args: Dict[str, Any]) -> Dict[str, Any]:
     return _text_result(search_employer_knowledge(query, limit=min(limit_int, 10)))
 
 
+def _call_get_portal_entry_guide(args: Dict[str, Any]) -> Dict[str, Any]:
+    scenario = str(args.get("scenario", "monthly_contribution") or "monthly_contribution").strip().lower()
+    try:
+        payload = build_portal_entry_guide(
+            scenario=scenario,
+            relevant_income_hkd=args.get("relevant_income_hkd"),
+            regime=str(args.get("regime", "regular_monthly") or "regular_monthly"),
+            is_new_hire=bool(args.get("is_new_hire", False)),
+            start_date=_require_str(args, "start_date"),
+            period=_require_str(args, "period"),
+            wage_period_days=args.get("wage_period_days"),
+            working_days=args.get("working_days", 1),
+            termination_date=_require_str(args, "termination_date"),
+            as_of_date=_require_str(args, "as_of_date"),
+            age=args.get("age"),
+            employee_category=str(args.get("employee_category", "regular") or "regular"),
+            scheme_type=str(args.get("scheme_type", "master_trust") or "master_trust"),
+            is_domestic_helper=bool(args.get("is_domestic_helper", False)),
+            expected_duration_days=args.get("expected_duration_days"),
+            er_voluntary_hkd=args.get("er_voluntary_hkd"),
+            er_voluntary_rate_pct=args.get("er_voluntary_rate_pct"),
+            ee_voluntary_hkd=args.get("ee_voluntary_hkd"),
+            ee_voluntary_rate_pct=args.get("ee_voluntary_rate_pct"),
+            payment_date=_require_str(args, "payment_date"),
+            income_breakdown=args.get("income_breakdown") if isinstance(args.get("income_breakdown"), dict) else None,
+            overseas_visa_months=args.get("overseas_visa_months"),
+            has_overseas_retirement_scheme=bool(args.get("has_overseas_retirement_scheme", False)),
+        )
+    except ValueError as exc:
+        return _text_result({"ok": False, "error": str(exc)}, is_error=True)
+    return _text_result(payload)
+
+
 _TOOL_HANDLERS: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {
     "calculate_mpf": _call_calculate_mpf,
     "check_new_hire_enrolment": _call_check_new_hire_enrolment,
     "check_employee_termination": _call_check_employee_termination,
+    "get_portal_entry_guide": _call_get_portal_entry_guide,
     "validate_payroll_csv": _call_validate_payroll_csv,
     "export_normalized_payroll_csv": _call_export_normalized_csv,
     "inspect_template_headers": _call_inspect_template_headers,

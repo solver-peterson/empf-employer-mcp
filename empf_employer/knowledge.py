@@ -792,6 +792,275 @@ def _extract_query_terms(query: str) -> Tuple[str, List[str]]:
     return cleaned, terms
 
 
+_GUIDE_LOCALIZATION: Dict[str, Dict[str, Any]] = {
+    "supported-schemes-and-scope": {
+        "category": "new_hire",
+        "title_zh_hans": "支持的强积金受托人及计划类别总览（全港 12 家受托人）",
+        "summary_zh_hant": "全港 12 家強積金受託人已於 2026 年 4 月 30 日前全面接入積金易平台。本工具支援集成信託（月薪及非月薪）、自僱人士及飲食／建造業行業計劃試算。",
+        "summary_zh_hans": "全港 12 家强积金受托人已于 2026 年 4 月 30 日前全面接入积金易平台。本工具支持集成信托（月薪及非月薪）、自雇人士及饮食／建造业行业计划试算。",
+        "key_points_zh_hant": (
+            "支援全港 12 家強積金受託人（如宏利、匯豐、友邦、永明、銀聯等）。",
+            "涵蓋集成信託一般僱員（月薪及非月薪，含自願性供款與 5% 遲交附加費計算）。",
+            "涵蓋自僱人士（月供／年供）及飲食、建造業行業計劃臨時僱員日薪級別表。",
+        ),
+        "key_points_zh_hans": (
+            "支持全港 12 家强积金受托人（如宏利、汇丰、友邦、永明、银联等）。",
+            "涵盖集成信托一般雇员（月薪及非月薪，含自愿性供款与 5% 迟交附加费计算）。",
+            "涵盖自雇人士（月供／年供）及饮食、建造业行业计划临时雇员日薪级别表。",
+        ),
+        "key_points_en": (
+            "Supports all 12 MPF trustees onboarded onto eMPF by 30 April 2026.",
+            "Covers Master Trust regular staff (monthly/non-monthly, voluntary ERVC/EEVC, and 5% late surcharge).",
+            "Covers self-employed persons and catering/construction Industry Scheme casual scales.",
+        ),
+    },
+    "who-must-contribute": {
+        "category": "new_hire",
+        "title_zh_hans": "谁须参加及供款／谁获豁免（18–64岁、60日规则、兼职、家佣、临时雇员）",
+        "summary_zh_hant": "說明僱主在什麼情況下必須為員工登記及供款，以及哪些情況可獲法定豁免（如未滿 18 歲、年滿 65 歲、受僱少於 60 日之一般僱員及家庭傭工）。",
+        "summary_zh_hans": "说明雇主在什么情况下必须为员工登记及供款，以及哪些情况可获法定豁免（如未满 18 岁、年满 65 岁、受雇少于 60 日之一般雇员及家庭佣工）。",
+        "key_points_zh_hant": (
+            "18 至 64 歲且連續受僱滿 60 日之全職或兼職僱員均須登記強積金。",
+            "私人住戶家庭傭工、未滿 18 歲或年滿 65 歲人士一般獲法定豁免。",
+            "飲食及建造業臨時僱員無 60 日門檻，須由受僱首日起參與供款。",
+        ),
+        "key_points_zh_hans": (
+            "18 至 64 岁且连续受雇满 60 日之全职或兼职雇员均须登记强积金。",
+            "私人住户家庭佣工、未满 18 岁或年满 65 岁人士一般获法定豁免。",
+            "饮食及建造业临时雇员无 60 日门槛，须由受雇首日起参与供款。",
+        ),
+        "key_points_en": (
+            "Full-time and part-time staff aged 18–64 employed 60+ calendar days must be enrolled.",
+            "Private household domestic helpers, under-18s, and 65+ employees are generally exempt.",
+            "Catering and construction casual workers require coverage from Day 1 with no 60-day threshold.",
+        ),
+    },
+    "directors-and-self-employed": {
+        "category": "special_roles",
+        "title_zh_hans": "老板自雇（独资／合伙人）vs 有限公司董事、董事袍金与双重身份",
+        "summary_zh_hant": "釐清獨資東主與合夥人（屬自僱人士，年供上限 $18,000）及有限公司董事（領薪執行董事屬一般僱員，僅收袍金之非執行董事一般毋須供款）的分別。",
+        "summary_zh_hans": "厘清独资东主与合伙人（属自雇人士，年供上限 $18,000）及有限公司董事（领薪执行董事属一般雇员，仅收袍金之非执行董事一般毋须供款）的区别。",
+        "key_points_zh_hant": (
+            "獨資東主及合夥人屬自僱人士：即使入息低於下限亦須於 60 日內登記，年上限 $18,000。",
+            "有限公司支薪執行董事屬僱員，須按月薪規則計算僱主及僱員各 5%。",
+            "只收取董事袍金而無參與公司日常管理之董事，視乎事實安排可能不屬僱員供款範圍。",
+        ),
+        "key_points_zh_hans": (
+            "独资东主及合伙人属自雇人士：即使入息低于下限亦须于 60 日内登记，年上限 $18,000。",
+            "有限公司支薪执行董事属雇员，须按月薪规则计算雇主及雇员各 5%。",
+            "只收取董事袍金而无参与公司日常管理之董事，视乎事实安排可能不属雇员供款范围。",
+        ),
+        "key_points_en": (
+            "Sole proprietors and partners are self-employed (must enrol within 60 days; $18,000 yearly cap).",
+            "Salaried executive directors of limited companies are employees under regular monthly rules.",
+            "Non-executive directors receiving fees without day-to-day duties should verify employment status carefully.",
+        ),
+    },
+    "income-thresholds": {
+        "category": "monthly_payroll",
+        "title_zh_hans": "月薪有关入息上下限（$7,100 / $30,000 / 5% / $1,500 上限与自愿性供款）",
+        "summary_zh_hant": "整理一般月薪僱員的法定強制性供款比例與上下限：低於 $7,100 僱主仍須供 5% 而僱員免供；超過 $30,000 時雙方各以 $1,500 封頂。",
+        "summary_zh_hans": "整理一般月薪雇员的法定强制性供款比例与上下限：低于 $7,100 雇主仍须供 5% 而雇员免供；超过 $30,000 时双方各以 $1,500 封顶。",
+        "key_points_zh_hant": (
+            "月薪低於 $7,100：僱主須供 5%，僱員無須供款（$0）。",
+            "月薪 $7,100 至 $30,000：僱主與僱員各供有關入息的 5%。",
+            "月薪高於 $30,000：僱主與僱員強制性供款各以每月 $1,500 為上限。",
+        ),
+        "key_points_zh_hans": (
+            "月薪低于 $7,100：雇主须供 5%，雇员无须供款（$0）。",
+            "月薪 $7,100 至 $30,000：雇主与雇员各供有关入息的 5%。",
+            "月薪高于 $30,000：雇主与雇员强制性供款各以每月 $1,500 为上限。",
+        ),
+        "key_points_en": (
+            "Below HK$7,100: employer contributes 5%; employee is exempt ($0).",
+            "HK$7,100 to HK$30,000: employer and employee each contribute 5%.",
+            "Above HK$30,000: both mandatory contributions cap at HK$1,500/month each.",
+        ),
+    },
+    "non-monthly-and-casual-schemes": {
+        "category": "special_roles",
+        "title_zh_hans": "非月薪粮期（每日 $280/$1,000）及行业计划临时雇员日薪供款级别表（$10–$50）",
+        "summary_zh_hant": "涵蓋週薪、雙週薪及日薪一般僱員按日換算門檻的方法，以及飲食與建造業行業計劃臨時僱員的 9 級官方日薪供款級別表。",
+        "summary_zh_hans": "涵盖周薪、双周薪及日薪一般雇员按日换算门槛的方法，以及饮食与建造业行业计划临时雇员的 9 级官方日薪供款级别表。",
+        "key_points_zh_hant": (
+            "非月薪一般僱員按糧期日數換算：$280/日為下限、$1,000/日為上限。",
+            "行業計劃臨時工採用官方 9 級日薪供款表，每日供款介乎 $10 至 $50。",
+            "行業計劃臨時僱員並無 30 日免供期，首個工作日起即須計算供款。",
+        ),
+        "key_points_zh_hans": (
+            "非月薪一般雇员按粮期日数换算：$280/日为下限、$1,000/日为上限。",
+            "行业计划临时工采用官方 9 级日薪供款表，每日供款介乎 $10 至 $50。",
+            "行业计划临时雇员并无 30 日免供期，首个工作日起即须计算供款。",
+        ),
+        "key_points_en": (
+            "Non-monthly regular staff scale thresholds by wage-period days ($280 min / $1,000 max per day).",
+            "Industry Scheme casual staff follow the official 9-band daily table ($10–$50).",
+            "Industry Scheme casual workers have no 30-day contribution holiday.",
+        ),
+    },
+    "relevant-income-inclusions": {
+        "category": "monthly_payroll",
+        "title_zh_hans": "有关入息明细清单：计入项目 vs 排除项目（花红、佣金、津贴、代通知金、遣散费）",
+        "summary_zh_hant": "清楚區分哪些薪酬項目必須計入「有關入息」，哪些項目依法須剔除（特別是代通知金、法定遣散費及長期服務金）。",
+        "summary_zh_hans": "清楚区分哪些薪酬项目必须计入「有关入息」，哪些项目依法须剔除（特别是代通知金、法定遣散费及长期服务金）。",
+        "key_points_zh_hant": (
+            "應計入：底薪、佣金、花紅、假期薪酬、加班費及常規津貼。",
+            "須排除：代通知金、法定遣散費（SP）及法定長期服務金（LSP）。",
+            "出尾糧前務必核對薪金單項目，避免將排除款項誤算入強積金。",
+        ),
+        "key_points_zh_hans": (
+            "应计入：底薪、佣金、花红、假期薪酬、加班费及常规津贴。",
+            "须排除：代通知金、法定遣散费（SP）及法定长期服务金（LSP）。",
+            "发尾粮前务必核对薪金单项目，避免将排除款项误算入强积金。",
+        ),
+        "key_points_en": (
+            "Included: salary, wages, leave pay, commissions, bonuses, and regular allowances.",
+            "Excluded: payment in lieu of notice (PILN), statutory SP, and statutory LSP.",
+            "Double-check final-pay items before calculating last-month MPF contributions.",
+        ),
+    },
+    "new-hire-60-and-30-days": {
+        "category": "new_hire",
+        "title_zh_hans": "新入职雇员：60日登记期、30日免供期（含首个不完整粮期）及 EEMC 留空规则",
+        "summary_zh_hant": "解構新員工入職後的兩大關鍵日期：60 日法定登記限期與首 30 日（連同首個不完整糧期）僱員免供期，以及在積金易填表時留空 EEMC 的要點。",
+        "summary_zh_hans": "解构新员工入职后的两大关键日期：60 日法定登记限期与首 30 日（连同首个不完整粮期）雇员免供期，以及在积金易填表时留空 EEMC 的要点。",
+        "key_points_zh_hant": (
+            "僱主須於一般僱員受僱首 60 日內完成強積金計劃登記。",
+            "僱主須由首日起供款；僱員則享有首 30 日及緊接不完整糧期免供。",
+            "在積金易平台遇免供期時，僱員強制性供款（EEMC）欄位應留空，切勿填寫 0。",
+        ),
+        "key_points_zh_hans": (
+            "雇主须于一般雇员受雇首 60 日内完成强积金计划登记。",
+            "雇主须由首日起供款；雇员则享有首 30 日及紧接不完整粮期免供。",
+            "在积金易平台遇免供期时，雇员强制性供款（EEMC）栏位应留空，切勿填写 0。",
+        ),
+        "key_points_en": (
+            "Enrol regular employees within 60 calendar days of employment start.",
+            "Employer contributes from Day 1; employee has a 30-day + incomplete-period holiday.",
+            "Leave EEMC blank (do not enter 0) on eMPF during a contribution holiday.",
+        ),
+    },
+    "contribution-day-and-surcharge": {
+        "category": "monthly_payroll",
+        "title_zh_hans": "法定供款日（翌月10日）、顺延规则及 5% 迟交附加费",
+        "summary_zh_hant": "說明每月一般僱員的法定供款日（翌月 10 日）、遇週末或公眾假期順延安排，以及逾期供款須繳交 5% 附加費的規定。",
+        "summary_zh_hans": "说明每月一般雇员的法定供款日（翌月 10 日）、遇周末或公众假期顺延安排，以及逾期供款须缴纳 5% 附加费的规定。",
+        "key_points_zh_hant": (
+            "一般月薪僱員須於供款期翌月第 10 日或之前繳清供款。",
+            "如供款日適逢星期六、公眾假期、八號風球或黑色暴雨，將順延至下一個工作日。",
+            "逾期未清繳之款項須額外繳付拖欠供款額 5% 作為法定附加費。",
+        ),
+        "key_points_zh_hans": (
+            "一般月薪雇员须于供款期翌月第 10 日或之前缴清供款。",
+            "如供款日适逢星期六、公众假期、八号风球或黑色暴雨，将顺延至下一个工作日。",
+            "逾期未清缴之款项须额外缴付拖欠供款额 5% 作为法定附加费。",
+        ),
+        "key_points_en": (
+            "Regular monthly contributions are due on or before the 10th day of the following month.",
+            "If the due date falls on a Saturday, public holiday, T8, or black rainstorm, it shifts to the next working day.",
+            "Late contributions incur a statutory 5% surcharge on the outstanding amount.",
+        ),
+    },
+    "abolition-of-mpf-offsetting": {
+        "category": "termination",
+        "title_zh_hans": "取消强积金「对冲」安排（2025年5月1日转制日及转制前后对冲规则）",
+        "summary_zh_hant": "簡明說明 2025 年 5 月 1 日生效的取消強積金對沖安排，助僱主快速分清轉制前後年資對遣散費及長期服務金的影響。",
+        "summary_zh_hans": "简明说明 2025 年 5 月 1 日生效的取消强积金对冲安排，助雇主快速分清转制前后年资对遣散费及长期服务金的影响。",
+        "key_points_zh_hant": (
+            "轉制前（2025-04-30 或之前）累積的僱主強制性供款仍可對沖對應年資。",
+            "轉制後（2025-05-01 起）之僱主強制性供款不可用於對沖遣散費或長服金。",
+            "僱主自願性供款（ERVC）及按服務年資發放的酬金仍可用作對沖。",
+        ),
+        "key_points_zh_hans": (
+            "转制前（2025-04-30 或之前）累积的雇主强制性供款仍可对冲对应年资。",
+            "转制后（2025-05-01 起）之雇主强制性供款不可用于对冲遣散费或长服金。",
+            "雇主自愿性供款（ERVC）及按服务年资发放的酬金仍可用作对冲。",
+        ),
+        "key_points_en": (
+            "Pre-transition service (up to 30 April 2025) remains eligible for ERMC offsetting.",
+            "From 1 May 2025 onwards, ERMC cannot offset SP or LSP.",
+            "Employer voluntary contributions (ERVC) and service-based gratuities remain eligible.",
+        ),
+    },
+    "termination-checklist": {
+        "category": "termination",
+        "title_zh_hans": "员工离职处理清单（最后受雇日、申报死线、尾粮计算与对冲检查）",
+        "summary_zh_hant": "逐步列出員工離職時的強積金處理事項：翌月 10 日前通知積金易、剔除不計入項目，並核對是否受取消對沖轉制影響。",
+        "summary_zh_hans": "逐步列出员工离职时的强积金处理事项：翌月 10 日前通知积金易、剔除不计入项目，并核对是否受取消对冲转制影响。",
+        "key_points_zh_hant": (
+            "一般僱員離職須於翌月 10 日前於「管理僱員 › 終止僱員受僱」申報。",
+            "行業計劃臨時僱員無須向積金易提交離職通知，只需清付最後供款。",
+            "如須支付遣散費或長服金，建議用勞工處官方計算機覆核分段金額。",
+        ),
+        "key_points_zh_hans": (
+            "一般雇员离职须于翌月 10 日前于「管理雇员 › 终止雇员受雇」申报。",
+            "行业计划临时雇员无须向积金易提交离职通知，只需清付最后供款。",
+            "如须支付遣散费或长服金，建议用劳工处官方计算机复核分段金额。",
+        ),
+        "key_points_en": (
+            "Report regular staff termination by the 10th of the next month under Manage Employee > Terminate Employees.",
+            "Industry Scheme casual workers do not require termination notice on eMPF.",
+            "Verify pre-/post-transition SP/LSP amounts via the Labour Department calculator.",
+        ),
+    },
+    "empf-bulk-upload-workflow": {
+        "category": "monthly_payroll",
+        "title_zh_hans": "老板／HR 每月实战操作教学（本地核对 ＋ 模板映射 ＋ 积金易批量上传）",
+        "summary_zh_hant": "為員工人數較多的中小企整理的每月操作步驟：先在自己電腦核對薪資表金額，再上載至積金易平台覆核付款，全程無須外傳員工資料。",
+        "summary_zh_hans": "为员工人数较多的中小企整理的每月操作步骤：先在自己电脑核对薪资表金额，再上传至积金易平台复核付款，全程无须外传员工资料。",
+        "key_points_zh_hant": (
+            "員工 1–15 人可直接用本頁填表對照逐項輸入；人數較多可搭配批量範本。",
+            "所有真實姓名、身分證號碼及薪資表均只保留於公司電腦，切勿上載至公開網站。",
+            "提交後於積金易核對帳單編號並由獲授權人員親自確認付款。",
+        ),
+        "key_points_zh_hans": (
+            "员工 1–15 人可直接用本页填表对照逐项输入；人数较多可搭配批量模板。",
+            "所有真实姓名、身份证号码及薪资表均只保留于公司电脑，切勿上传至公开网站。",
+            "提交后于积金易核对账单编号并由获授权人员亲自确认付款。",
+        ),
+        "key_points_en": (
+            "SMEs with 1–15 staff can use the manual portal companion; larger teams can use bulk templates locally.",
+            "Keep names, HKIDs, and payroll sheets strictly on your company computer.",
+            "Confirm bills and authorise payment manually inside eMPF.",
+        ),
+    },
+    "error-codes-and-privacy": {
+        "category": "developer",
+        "title_zh_hans": "验证错误码排错手册与隐私安全守则（PDPO）",
+        "summary_zh_hant": "供使用本機薪資表檢核功能的技術人員或 HR 參考，說明各錯誤代碼含義及個人資料私隱守則。",
+        "summary_zh_hans": "供使用本地薪资表校验功能的技术人员或 HR 参考，说明各错误代码含义及个人资料隐私守则。",
+        "key_points_zh_hant": (
+            "本指南主要供進階用戶查閱本機 CSV 檢核訊息代碼。",
+            "請勿於對話框或公開網頁輸入員工姓名、香港身分證號碼或銀行帳戶。",
+            "如發現法定上限或日期異常，應以積金局及積金易官方公告為準。",
+        ),
+        "key_points_zh_hans": (
+            "本指南主要供进阶用户查阅本地 CSV 校验消息代码。",
+            "请勿于对话框或公开网页输入员工姓名、香港身份证号码或银行账户。",
+            "如发现法定上限或日期异常，应以积金局及积金易官方公告为准。",
+        ),
+        "key_points_en": (
+            "Reference lookup for local CSV validation codes and severity levels.",
+            "Never enter employee names, HKIDs, or bank account numbers in public sites or chats.",
+            "Always cross-check anomalies against official MPFA and eMPF notices.",
+        ),
+    },
+}
+
+
+def _localize_guide_meta(g: KnowledgeGuide) -> Dict[str, Any]:
+    loc = _GUIDE_LOCALIZATION.get(g.guide_id, {})
+    return {
+        "category": loc.get("category", "general"),
+        "title_zh_hans": loc.get("title_zh_hans", g.title_zh_hant),
+        "summary_zh_hant": loc.get("summary_zh_hant", g.summary),
+        "summary_zh_hans": loc.get("summary_zh_hans", loc.get("summary_zh_hant", g.summary)),
+        "key_points_zh_hant": list(loc.get("key_points_zh_hant", ())),
+        "key_points_zh_hans": list(loc.get("key_points_zh_hans", loc.get("key_points_zh_hant", ()))),
+        "key_points_en": list(loc.get("key_points_en", ())),
+    }
+
+
 def list_employer_guides() -> List[Dict[str, Any]]:
     """Return metadata for all offline employer/HR MPF guides."""
     return [
@@ -801,6 +1070,7 @@ def list_employer_guides() -> List[Dict[str, Any]]:
             "title_en": g.title_en,
             "title_zh_hant": g.title_zh_hant,
             "summary": g.summary,
+            **_localize_guide_meta(g),
             "last_verified": g.last_verified,
             "statutory_basis": g.statutory_basis,
             "sources": list(g.sources),
@@ -820,6 +1090,7 @@ def get_employer_guide(guide_id: str) -> Optional[Dict[str, Any]]:
                 "title_en": guide.title_en,
                 "title_zh_hant": guide.title_zh_hant,
                 "summary": guide.summary,
+                **_localize_guide_meta(guide),
                 "last_verified": guide.last_verified,
                 "statutory_basis": guide.statutory_basis,
                 "sources": list(guide.sources),
@@ -856,9 +1127,10 @@ def search_employer_knowledge(query: str, *, limit: int = 3) -> Dict[str, Any]:
     scored: List[Tuple[int, KnowledgeGuide]] = []
     for guide in all_guides:
         score = 0
-        title_blob = f"{guide.title_en} {guide.title_zh_hant}".lower()
+        loc = _localize_guide_meta(guide)
+        title_blob = f"{guide.title_en} {guide.title_zh_hant} {loc['title_zh_hans']}".lower()
         kw_blob = " ".join(guide.keywords).lower()
-        body_blob = f"{guide.summary}\n{guide.content_md}".lower()
+        body_blob = f"{guide.summary}\n{loc['summary_zh_hant']}\n{loc['summary_zh_hans']}\n{guide.content_md}".lower()
 
         if cleaned in kw_blob:
             score += 20
@@ -900,6 +1172,7 @@ def search_employer_knowledge(query: str, *, limit: int = 3) -> Dict[str, Any]:
                 "title_en": g.title_en,
                 "title_zh_hant": g.title_zh_hant,
                 "summary": g.summary,
+                **_localize_guide_meta(g),
                 "last_verified": g.last_verified,
                 "statutory_basis": g.statutory_basis,
                 "sources": list(g.sources),

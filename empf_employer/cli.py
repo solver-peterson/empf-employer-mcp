@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import List, Optional
 
@@ -18,6 +20,7 @@ from .mapper import (
     validate_mapping_profile,
 )
 from .mcp_server import main as run_mcp_server
+from .portal_guide import PORTAL_SCENARIOS, build_portal_entry_guide
 from .remote_http import serve_remote_http
 from .privacy import (
     atomic_write_text,
@@ -29,11 +32,14 @@ from .privacy import (
 from .rules import (
     SUPPORTED_REGIMES,
     calculate_mpf_by_regime,
+    calculate_voluntary_contributions,
     evaluate_employee_termination,
+    evaluate_late_payment_surcharge,
     evaluate_new_hire_enrolment,
     parse_hkd,
     parse_iso_date,
     parse_period,
+    resolve_contribution_due_date,
 )
 from .validator import validate_csv, write_normalized_csv
 
@@ -62,6 +68,16 @@ def _cmd_calc(args: argparse.Namespace) -> int:
             _emit_json({"ok": False, "error": str(exc)})
             return 2
 
+    pay_dt = None
+    if args.payment_date:
+        pay_dt = parse_iso_date(args.payment_date)
+        if pay_dt is None:
+            _emit_json({"ok": False, "error": "--payment-date must be a valid YYYY-MM-DD calendar date"})
+            return 2
+        if not args.period:
+            _emit_json({"ok": False, "error": "--period is required when --payment-date is supplied"})
+            return 2
+
     try:
         res = calculate_mpf_by_regime(
             income,
@@ -72,9 +88,28 @@ def _cmd_calc(args: argparse.Namespace) -> int:
             wage_period_days=args.wage_period_days,
             working_days=args.working_days,
         )
+        vol = calculate_voluntary_contributions(
+            res.relevant_income,
+            er_voluntary_hkd=args.er_voluntary,
+            er_voluntary_rate_pct=args.er_voluntary_pct,
+            ee_voluntary_hkd=args.ee_voluntary,
+            ee_voluntary_rate_pct=args.ee_voluntary_pct,
+            er_mandatory_hkd=res.employer_mandatory,
+        )
     except ValueError as exc:
         _emit_json({"ok": False, "error": str(exc)})
         return 2
+
+    due_info = resolve_contribution_due_date(args.period, start_date=start_dt, regime=res.regime) if args.period else None
+    vol_total_dec = Decimal(vol["total_voluntary_hkd"])
+    late_payment = None
+    if pay_dt is not None and due_info is not None:
+        late_payment = evaluate_late_payment_surcharge(
+            mandatory_total=res.total_mandatory,
+            effective_due_date=date.fromisoformat(due_info["effective_due_date"]),
+            payment_date=pay_dt,
+            voluntary_total=vol_total_dec,
+        )
 
     out = {
         "ok": True,
@@ -84,6 +119,15 @@ def _cmd_calc(args: argparse.Namespace) -> int:
         "employer_mandatory_hkd": f"{res.employer_mandatory:.2f}",
         "employee_mandatory_hkd": f"{res.employee_mandatory:.2f}",
         "total_mandatory_hkd": f"{res.total_mandatory:.2f}",
+        "employer_voluntary_hkd": vol["employer_voluntary_hkd"],
+        "employee_voluntary_hkd": vol["employee_voluntary_hkd"],
+        "total_voluntary_hkd": vol["total_voluntary_hkd"],
+        "grand_total_hkd": f"{(res.total_mandatory + vol_total_dec):.2f}",
+        "exceeds_15pct_tax_deduction_cap": vol["exceeds_15pct_tax_deduction_cap"],
+        "contribution_due_date": due_info["effective_due_date"] if due_info else None,
+        "standard_period_due_date": due_info["standard_effective_due_date"] if due_info else None,
+        "is_first_contribution_grace": bool(due_info["is_first_contribution_grace"]) if due_info else False,
+        "late_payment": late_payment,
         "statutory_basis_as_of": res.statutory_basis_as_of,
         "official_sources": list(res.official_sources),
         "notes": list(res.notes),
@@ -121,6 +165,8 @@ def _cmd_enrol_check(args: argparse.Namespace) -> int:
             scheme_type=args.scheme_type,
             is_domestic_helper=args.domestic_helper,
             expected_duration_days=args.duration_days,
+            overseas_visa_months=args.overseas_visa_months,
+            has_overseas_retirement_scheme=args.overseas_retirement_scheme,
         )
     except ValueError as exc:
         _emit_json({"ok": False, "error": str(exc)})
@@ -182,6 +228,39 @@ def _cmd_termination_check(args: argparse.Namespace) -> int:
             "statutory_basis_as_of": ev.statutory_basis_as_of,
         }
     )
+    return 0
+
+
+def _cmd_portal_guide(args: argparse.Namespace) -> int:
+    try:
+        payload = build_portal_entry_guide(
+            scenario=args.scenario,
+            relevant_income_hkd=args.income,
+            regime=args.regime,
+            is_new_hire=args.new_hire,
+            start_date=args.start_date,
+            period=args.period,
+            wage_period_days=args.wage_period_days,
+            working_days=args.working_days,
+            termination_date=args.termination_date,
+            as_of_date=args.as_of_date,
+            age=args.age,
+            employee_category=args.category,
+            scheme_type=args.scheme_type,
+            is_domestic_helper=args.domestic_helper,
+            expected_duration_days=args.duration_days,
+            er_voluntary_hkd=args.er_voluntary,
+            er_voluntary_rate_pct=args.er_voluntary_pct,
+            ee_voluntary_hkd=args.ee_voluntary,
+            ee_voluntary_rate_pct=args.ee_voluntary_pct,
+            payment_date=args.payment_date,
+            overseas_visa_months=args.overseas_visa_months,
+            has_overseas_retirement_scheme=args.overseas_retirement_scheme,
+        )
+    except ValueError as exc:
+        _emit_json({"ok": False, "error": str(exc)})
+        return 2
+    _emit_json(payload)
     return 0
 
 
@@ -421,6 +500,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_calc.add_argument("--period", help="Optional YYYY-MM contribution period.")
     p_calc.add_argument("--wage-period-days", type=int, help="Wage period days (for regular_non_monthly).")
     p_calc.add_argument("--working-days", type=int, default=1, help="Working days (for casual_industry).")
+    p_calc.add_argument("--er-voluntary", help="Optional fixed employer voluntary contribution (HKD).")
+    p_calc.add_argument("--er-voluntary-pct", help="Optional employer voluntary contribution rate (%%).")
+    p_calc.add_argument("--ee-voluntary", help="Optional fixed employee voluntary contribution (HKD).")
+    p_calc.add_argument("--ee-voluntary-pct", help="Optional employee voluntary contribution rate (%%).")
+    p_calc.add_argument("--payment-date", help="Optional actual/planned payment date (YYYY-MM-DD) for 5%% surcharge check.")
     p_calc.set_defaults(func=_cmd_calc)
 
     p_enrol = sub.add_parser("enrol-check", help="Check new-hire MPF eligibility, 60-day deadline & regime.")
@@ -432,6 +516,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_enrol.add_argument("--scheme-type", default="master_trust", choices=["master_trust", "industry_scheme", "orso"])
     p_enrol.add_argument("--domestic-helper", action="store_true")
     p_enrol.add_argument("--duration-days", type=int, help="Optional expected continuous calendar days.")
+    p_enrol.add_argument("--overseas-visa-months", type=int, help="Optional Immigration visa permitted stay in months.")
+    p_enrol.add_argument("--overseas-retirement-scheme", action="store_true")
     p_enrol.set_defaults(func=_cmd_enrol_check)
 
     p_term = sub.add_parser("termination-check", help="Check termination reporting deadline & 2025-05-01 offsetting.")
@@ -440,6 +526,39 @@ def build_parser() -> argparse.ArgumentParser:
     p_term.add_argument("--scheme-type", default="master_trust", choices=["master_trust", "industry_scheme", "orso"])
     p_term.add_argument("--category", default="regular", choices=["regular", "casual"])
     p_term.set_defaults(func=_cmd_termination_check)
+
+    p_pg = sub.add_parser(
+        "portal-guide",
+        help="Generate manual eMPF Employer Portal entry checklist with verified public paths.",
+    )
+    p_pg.add_argument(
+        "--scenario",
+        default="monthly_contribution",
+        choices=sorted(PORTAL_SCENARIOS),
+        help="Portal entry scenario (default: monthly_contribution).",
+    )
+    p_pg.add_argument("--income", help="Relevant income in HKD (for monthly_contribution).")
+    p_pg.add_argument("--regime", default="regular_monthly", choices=sorted(SUPPORTED_REGIMES))
+    p_pg.add_argument("--new-hire", action="store_true")
+    p_pg.add_argument("--start-date", help="Start date (YYYY-MM-DD).")
+    p_pg.add_argument("--period", help="Contribution period (YYYY-MM).")
+    p_pg.add_argument("--wage-period-days", type=int)
+    p_pg.add_argument("--working-days", type=int, default=1)
+    p_pg.add_argument("--termination-date", help="Last date of employment (YYYY-MM-DD).")
+    p_pg.add_argument("--as-of-date", help="Reference date (YYYY-MM-DD).")
+    p_pg.add_argument("--age", type=int)
+    p_pg.add_argument("--category", default="regular", choices=["regular", "casual", "self_employed"])
+    p_pg.add_argument("--scheme-type", default="master_trust", choices=["master_trust", "industry_scheme", "orso"])
+    p_pg.add_argument("--domestic-helper", action="store_true")
+    p_pg.add_argument("--duration-days", type=int)
+    p_pg.add_argument("--er-voluntary", help="Optional fixed employer voluntary contribution (HKD).")
+    p_pg.add_argument("--er-voluntary-pct", help="Optional employer voluntary contribution rate (%%).")
+    p_pg.add_argument("--ee-voluntary", help="Optional fixed employee voluntary contribution (HKD).")
+    p_pg.add_argument("--ee-voluntary-pct", help="Optional employee voluntary contribution rate (%%).")
+    p_pg.add_argument("--payment-date", help="Optional actual/planned payment date (YYYY-MM-DD) for 5%% surcharge check.")
+    p_pg.add_argument("--overseas-visa-months", type=int, help="Optional Immigration visa permitted stay in months.")
+    p_pg.add_argument("--overseas-retirement-scheme", action="store_true")
+    p_pg.set_defaults(func=_cmd_portal_guide)
 
     p_val = sub.add_parser("validate", help="Validate a local monthly payroll CSV.")
     p_val.add_argument("--input", required=True, help="Path to local payroll CSV.")
@@ -500,19 +619,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--limit", type=int, default=3, help="Max results (default: 3).")
     p_ask.set_defaults(func=_cmd_ask)
 
-    p_mcp = sub.add_parser("mcp", help="Start the zero-dependency JSON-RPC 2.0 stdio MCP server (all 12 tools).")
+    p_mcp = sub.add_parser("mcp", help="Start the zero-dependency JSON-RPC 2.0 stdio MCP server (all 13 tools).")
     p_mcp.set_defaults(func=lambda _args: run_mcp_server())
 
     p_http = sub.add_parser(
         "serve-http",
-        help="Start the Zero-PII Streamable HTTP Remote MCP server (6 stateless tools + 12 resources).",
+        help="Start the Zero-PII Streamable HTTP Remote MCP server (7 stateless tools + 12 resources + web cockpit).",
     )
     p_http.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
     p_http.add_argument(
         "--port",
         type=int,
         default=None,
-        help="Bind port (default: $PORT env var or 8765).",
+        help="Bind port (default: $PORT env var or 8890).",
     )
     p_http.set_defaults(func=lambda a: serve_remote_http(host=a.host, port=a.port))
 

@@ -16,7 +16,7 @@
 
 | 方式 | 适合对象 | 特色与更新控制 |
 |---|---|---|
-| **方式 A：云端一条网址（Remote Streamable HTTP）** | 一般老板／HR 想零安装查 MPF 法规、算供款、查入职／离职截止日 | **最简单！** 贴网址即用；由维护者统一实时更新法规。**仅开放 6 个零 PII 工具 + 12 份知识库**（严禁上传 CSV，零隐私风险）。<br>• 公开端点（香港区 Cloud Run）：`https://empf-employer-mcp-910834253091.asia-east2.run.app/mcp/employer`<br>• 亦可自行用 [`Dockerfile`](./Dockerfile) 部署至 Google Cloud Run，或用 [`api/mcp.py`](./api/mcp.py) 部署至 Vercel，或本地运行 `python3 -m empf_employer serve-http`。 |
+| **方式 A：云端一条网址（Remote Streamable HTTP）** | 一般老板／HR 想零安装查 MPF 法规、算供款、查入职／离职截止日与手动填表对照 | **最简单！** 贴网址即用；由维护者统一实时更新法规。**仅开放 7 个零 PII 工具 + 12 份知识库**（严禁上传 CSV，零隐私风险）。<br>• 公开端点（香港区 Cloud Run）：`https://empf-employer-mcp-910834253091.asia-east2.run.app/mcp/employer`<br>• 亦可自行用 [`Dockerfile`](./Dockerfile) 部署至 Google Cloud Run，或用 [`api/mcp.py`](./api/mcp.py) 部署至 Vercel（无头 JSON API；如需托管自定义静态页面可设置环境变量 `EMPF_WEB_DIR`）。 |
 | **方式 B：本地一行 `uvx`（推荐给需对数 CSV 的 HR）** | 需本地校验薪资 CSV 与映射积金易模板 | 免 `git clone`，配置文件用 [`mcp_config.uvx.example.json`](./mcp_config.uvx.example.json)（`uvx empf-employer-mcp@latest mcp`），每次启动自动拉取 PyPI 最新版，且 **100% 在本地运行、零隐私外泄**（附超过 180 天法例时效提醒）。 |
 | **方式 C：本地 `git clone`** | 开发者或完全离线环境 | 复制下方 Prompt 交给 AI 工具自动 clone 并接入 [`mcp_config.example.json`](./mcp_config.example.json)。 |
 
@@ -72,13 +72,14 @@
 # 1. 新员工 60 日登记截止日与资格检查
 python3 -m empf_employer enrol-check --start-date 2026-01-16 --as-of-date 2026-03-10 --period 2026-02
 
-# 2. 五种法定制度试算
+# 2. 五种法定制度试算与积金易手动填表对照（v0.7.0，支持 ERVC/EEVC + 15% 利得税上限、5% 迟交附加费、60 日宽限与 2025–2027 假期顺延，13 项工具均支持 outputSchema / structuredContent）
 python3 -m empf_employer calc --income 20000 --start-date 2026-01-16 --period 2026-02
+python3 -m empf_employer portal-guide --scenario monthly_contribution --income 20000 --start-date 2026-01-16 --period 2026-02
 python3 -m empf_employer calc --income 400000 --regime self_employed_yearly
 python3 -m empf_employer calc --income 5000 --regime casual_industry --working-days 5
 python3 -m empf_employer calc --income 9000 --regime regular_non_monthly --wage-period-days 7
 
-# 3. 员工离职申报截止日与 2025/05/01 取消对冲分段判断
+# 3. 员工离职申报截止日（含未满 60 日豁免）、2025/05/01 取消对冲分段判断与劳工处 EasyCal 官方计算器链接
 python3 -m empf_employer termination-check --start-date 2022-01-01 --termination-date 2026-12-20
 
 # 4. 查询锁定官方来源的离线雇主知识库
@@ -94,7 +95,7 @@ python3 -m empf_employer map \
   --period 2026-12 \
   --dry-run
 
-# 6. 启动零依赖 JSON-RPC 2.0 stdio MCP Server（12 个工具 + 12 份 Resources）
+# 6. 启动零依赖 JSON-RPC 2.0 stdio MCP Server（13 个本地工具 + 12 份 Resources）
 python3 -m empf_employer.mcp_server
 
 # 7. 运行完整离线测试与监测清单审计

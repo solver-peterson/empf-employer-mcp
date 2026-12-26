@@ -26,6 +26,7 @@ jobs:
           python3 -m empf_employer termination-check --start-date 2022-01-01 --termination-date 2026-12-20
           python3 -m empf_employer calc --income 5000 --regime casual_industry --working-days 5
           python3 -m empf_employer calc --income 400000 --regime self_employed_yearly
+          python3 -m empf_employer portal-guide --scenario monthly_contribution --income 20000 --start-date 2026-01-16 --period 2026-02
           python3 -m empf_employer validate --input examples/sample_payroll_aliases.csv --period 2026-12
           python3 -m empf_employer map \
             --input examples/sample_payroll_aliases.csv \

@@ -15,7 +15,7 @@ Covers the full Hong Kong employer MPF compliance lifecycle locally:
 
 from __future__ import annotations
 
-__version__ = "0.5.0"
+__version__ = "0.7.0"
 
 from .knowledge import (
     KnowledgeGuide,
@@ -35,9 +35,12 @@ from .models import (
     ValidationIssue,
     ValidationReport,
 )
+from .portal_guide import PORTAL_SCENARIOS, build_portal_entry_guide
 from .rules import (
     DAILY_MAX_RELEVANT_INCOME,
     DAILY_MIN_RELEVANT_INCOME,
+    EMPLOYER_TAX_DEDUCTION_CAP_PCT,
+    HK_PUBLIC_HOLIDAYS,
     INDUSTRY_SCHEME_CASUAL_SCALE,
     MAX_MANDATORY_CONTRIBUTION,
     MAX_RELEVANT_INCOME,
@@ -46,6 +49,11 @@ from .rules import (
     STATUTORY_BASIS_AS_OF,
     STATUTORY_RATE,
     STATUTORY_STALENESS_THRESHOLD_DAYS,
+    SURCHARGE_RATE,
+    URL_LABOUR_EASYCAL_EN,
+    URL_LABOUR_EASYCAL_SC,
+    URL_LABOUR_EASYCAL_TC,
+    URL_OFFSETTING_SUBSIDY_TC,
     YEARLY_MAX_MANDATORY_CONTRIBUTION,
     YEARLY_MAX_RELEVANT_INCOME,
     YEARLY_MIN_RELEVANT_INCOME,
@@ -54,13 +62,18 @@ from .rules import (
     calculate_mpf_by_regime,
     calculate_non_monthly_mandatory,
     calculate_self_employed_mandatory,
+    calculate_voluntary_contributions,
+    compute_relevant_income_breakdown,
     evaluate_employee_termination,
+    evaluate_late_payment_surcharge,
     evaluate_new_hire_enrolment,
     evaluate_new_hire_holiday,
     get_staleness_warning,
     next_contribution_due_date,
     period_bounds,
+    resolve_contribution_due_date,
     round_hkd,
+    shift_to_next_hk_business_day,
 )
 
 __all__ = [
@@ -71,6 +84,13 @@ __all__ = [
     "MIN_RELEVANT_INCOME",
     "MAX_RELEVANT_INCOME",
     "STATUTORY_RATE",
+    "SURCHARGE_RATE",
+    "EMPLOYER_TAX_DEDUCTION_CAP_PCT",
+    "HK_PUBLIC_HOLIDAYS",
+    "URL_LABOUR_EASYCAL_TC",
+    "URL_LABOUR_EASYCAL_EN",
+    "URL_LABOUR_EASYCAL_SC",
+    "URL_OFFSETTING_SUBSIDY_TC",
     "MAX_MANDATORY_CONTRIBUTION",
     "DAILY_MIN_RELEVANT_INCOME",
     "DAILY_MAX_RELEVANT_INCOME",
@@ -92,16 +112,23 @@ __all__ = [
     "TemplateProfile",
     "ValidationIssue",
     "ValidationReport",
+    "PORTAL_SCENARIOS",
+    "build_portal_entry_guide",
     "round_hkd",
     "calculate_monthly_mandatory",
     "calculate_non_monthly_mandatory",
     "calculate_self_employed_mandatory",
     "calculate_casual_industry_mandatory",
     "calculate_mpf_by_regime",
+    "calculate_voluntary_contributions",
+    "compute_relevant_income_breakdown",
+    "evaluate_late_payment_surcharge",
     "evaluate_new_hire_holiday",
     "evaluate_new_hire_enrolment",
     "evaluate_employee_termination",
     "get_staleness_warning",
     "next_contribution_due_date",
+    "resolve_contribution_due_date",
+    "shift_to_next_hk_business_day",
     "period_bounds",
 ]

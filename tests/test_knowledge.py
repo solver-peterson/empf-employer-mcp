@@ -25,6 +25,12 @@ class TestEmployerKnowledgeBase(unittest.TestCase):
             self.assertTrue(item["last_verified"])
             self.assertTrue(item["statutory_basis"])
             self.assertGreaterEqual(len(item["sources"]), 1)
+            self.assertTrue(item["category"])
+            self.assertTrue(item["title_zh_hans"])
+            self.assertTrue(item["summary_zh_hant"])
+            self.assertTrue(item["summary_zh_hans"])
+            self.assertGreaterEqual(len(item["key_points_zh_hant"]), 2)
+            self.assertGreaterEqual(len(item["key_points_zh_hans"]), 2)
 
         guide = get_employer_guide("directors-and-self-employed")
         self.assertIsNotNone(guide)

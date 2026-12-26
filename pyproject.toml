@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "empf-employer-mcp"
-version = "0.5.0"
+version = "0.7.0"
 description = "Local-first, zero-dependency Hong Kong MPF employer lifecycle toolkit & MCP server (enrolment, 5 statutory regimes, termination/offsetting, Bulk Upload CSV mapping, offline MPFA/Labour Dept KB, and Zero-PII Streamable HTTP remote endpoint)."
 readme = "README.md"
 license = { file = "LICENSE" }

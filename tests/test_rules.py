@@ -7,12 +7,16 @@ from datetime import date
 from decimal import Decimal
 
 from empf_employer.rules import (
+    HK_PUBLIC_HOLIDAYS,
     calculate_casual_industry_mandatory,
     calculate_monthly_mandatory,
     calculate_mpf_by_regime,
     calculate_non_monthly_mandatory,
     calculate_self_employed_mandatory,
+    calculate_voluntary_contributions,
+    compute_relevant_income_breakdown,
     evaluate_employee_termination,
+    evaluate_late_payment_surcharge,
     evaluate_new_hire_enrolment,
     evaluate_new_hire_holiday,
     get_staleness_warning,
@@ -20,6 +24,8 @@ from empf_employer.rules import (
     parse_hkd,
     parse_iso_date,
     period_bounds,
+    resolve_contribution_due_date,
+    shift_to_next_hk_business_day,
 )
 
 
@@ -203,6 +209,114 @@ class TestMPFRules(unittest.TestCase):
         warn = get_staleness_warning(today=date(2027, 7, 1), basis_as_of="2026-12-26")
         self.assertIsNotNone(warn)
         self.assertIn("empf-employer-mcp", warn or "")
+
+    def test_hk_holidays_and_new_hire_first_contribution_grace(self) -> None:
+        self.assertIn(date(2026, 10, 1), HK_PUBLIC_HOLIDAYS)
+        self.assertIn(date(2027, 2, 9), HK_PUBLIC_HOLIDAYS)
+        # 2027-01-10 is Sunday -> shifts to 2027-01-11
+        shifted, reasons = shift_to_next_hk_business_day(date(2027, 1, 10))
+        self.assertEqual(shifted, date(2027, 1, 11))
+        self.assertTrue(len(reasons) == 1)
+
+        # 2026-04-03 (Good Friday) -> skips Fri, Sat (Apr 4), Sun (Apr 5), Mon (Apr 6), Tue (Apr 7) -> Wed Apr 8!
+        easter_shift, _ = shift_to_next_hk_business_day(date(2026, 4, 3))
+        self.assertEqual(easter_shift, date(2026, 4, 8))
+
+        # New hire 2026-01-16, period 2026-02 -> 60th day is 2026-03-16 -> first due date 2026-04-10
+        grace = resolve_contribution_due_date("2026-02", start_date=date(2026, 1, 16), regime="regular_monthly")
+        self.assertTrue(grace["is_first_contribution_grace"])
+        self.assertEqual(grace["day_60_date"], "2026-03-16")
+        self.assertEqual(grace["effective_due_date"], "2026-04-10")
+        self.assertEqual(grace["standard_effective_due_date"], "2026-03-10")
+
+        # Existing employee (period 2026-05 > 2026-03) -> standard 2026-06-10
+        std = resolve_contribution_due_date("2026-05", start_date=date(2026, 1, 16), regime="regular_monthly")
+        self.assertFalse(std["is_first_contribution_grace"])
+        self.assertEqual(std["effective_due_date"], "2026-06-10")
+
+    def test_voluntary_contributions_and_tax_cap(self) -> None:
+        vc_pct = calculate_voluntary_contributions(
+            Decimal("40000"),
+            er_voluntary_rate_pct="10",
+            ee_voluntary_rate_pct="5",
+            er_mandatory_hkd=Decimal("1500.00"),
+        )
+        self.assertEqual(vc_pct["employer_voluntary_hkd"], "4000.00")
+        self.assertEqual(vc_pct["employee_voluntary_hkd"], "2000.00")
+        self.assertFalse(vc_pct["exceeds_15pct_tax_deduction_cap"])
+
+        vc_over = calculate_voluntary_contributions(
+            Decimal("20000"),
+            er_voluntary_hkd="2500",
+            er_mandatory_hkd=Decimal("1000.00"),
+        )
+        self.assertTrue(vc_over["exceeds_15pct_tax_deduction_cap"])  # 3500 > 3000
+
+        with self.assertRaises(ValueError):
+            calculate_voluntary_contributions(
+                Decimal("20000"),
+                er_voluntary_hkd="500",
+                er_voluntary_rate_pct="5",
+            )
+
+    def test_late_surcharge_excludes_voluntary(self) -> None:
+        on_time = evaluate_late_payment_surcharge(
+            mandatory_total=Decimal("2000.00"),
+            effective_due_date=date(2026, 4, 10),
+            payment_date=date(2026, 4, 10),
+            voluntary_total=Decimal("1000.00"),
+        )
+        self.assertFalse(on_time["is_late"])
+        self.assertEqual(on_time["surcharge_hkd"], "0.00")
+
+        late = evaluate_late_payment_surcharge(
+            mandatory_total=Decimal("2000.00"),
+            effective_due_date=date(2026, 4, 10),
+            payment_date=date(2026, 4, 25),
+            voluntary_total=Decimal("1000.00"),
+        )
+        self.assertTrue(late["is_late"])
+        self.assertEqual(late["days_late"], 15)
+        self.assertEqual(late["surcharge_hkd"], "100.00")  # 5% of 2000 ONLY, NOT 3000
+        self.assertEqual(late["total_payable_with_surcharge_hkd"], "3100.00")
+
+    def test_income_breakdown_under_60_termination_and_overseas_exempt(self) -> None:
+        bd = compute_relevant_income_breakdown(
+            {
+                "base_salary": "18000",
+                "commission": "2000",
+                "allowances": "500",
+                "payment_in_lieu_of_notice": "18000",
+                "severance_payment": "30000",
+            }
+        )
+        self.assertEqual(bd["relevant_income_hkd"], "20500.00")
+        self.assertEqual(bd["excluded_total_hkd"], "48000.00")
+
+        short_term = evaluate_employee_termination(date(2026, 3, 1), date(2026, 4, 14))
+        self.assertTrue(short_term.supported)
+        self.assertFalse(short_term.reporting_required_to_empf)
+        self.assertEqual(short_term.offsetting_transition_status, "under_60_days_exempt")
+
+        # Casual Industry Scheme < 60 days still NOT exempt under under_60_days_exempt
+        cas_short = evaluate_employee_termination(
+            date(2026, 3, 1),
+            date(2026, 3, 5),
+            scheme_type="industry_scheme",
+            employee_category="casual",
+        )
+        self.assertNotEqual(cas_short.offsetting_transition_status, "under_60_days_exempt")
+
+        visa_ex = evaluate_new_hire_enrolment(date(2026, 1, 1), overseas_visa_months=12)
+        self.assertFalse(visa_ex.enrolment_required)
+        self.assertEqual(visa_ex.recommended_regime, "exempt_overseas_13_months")
+
+        visa_req = evaluate_new_hire_enrolment(date(2026, 1, 1), overseas_visa_months=18)
+        self.assertTrue(visa_req.enrolment_required)
+
+        os_ret = evaluate_new_hire_enrolment(date(2026, 1, 1), has_overseas_retirement_scheme=True)
+        self.assertFalse(os_ret.enrolment_required)
+        self.assertEqual(os_ret.recommended_regime, "exempt_overseas_retirement_scheme")
 
 
 if __name__ == "__main__":

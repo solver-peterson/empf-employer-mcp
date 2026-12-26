@@ -11,7 +11,7 @@ import calendar
 import re
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .models import (
     ContributionResult,
@@ -68,12 +68,78 @@ VALID_STATUSES = frozenset({"N", "E", "T"})
 PERIOD_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 _CURRENCY_PREFIX_RE = re.compile(r"^(?:hkd|hk\$|\$)\s*", re.IGNORECASE)
 
+# Statutory surcharge & employer tax deduction cap
+SURCHARGE_RATE = Decimal("0.05")
+EMPLOYER_TAX_DEDUCTION_CAP_PCT = Decimal("15.00")
+
+# Verified GovHK gazetted General Holidays (2025–2027): date -> (en_name, zh_hant_name)
+HK_PUBLIC_HOLIDAYS: Dict[date, Tuple[str, str]] = {
+    # 2025
+    date(2025, 1, 1): ("New Year's Day", "一月一日"),
+    date(2025, 1, 29): ("Lunar New Year's Day", "農曆年初一"),
+    date(2025, 1, 30): ("The second day of Lunar New Year", "農曆年初二"),
+    date(2025, 1, 31): ("The third day of Lunar New Year", "農曆年初三"),
+    date(2025, 4, 4): ("Ching Ming Festival", "清明節"),
+    date(2025, 4, 18): ("Good Friday", "耶穌受難節"),
+    date(2025, 4, 19): ("The day following Good Friday", "耶穌受難節翌日"),
+    date(2025, 4, 21): ("Easter Monday", "復活節星期一"),
+    date(2025, 5, 1): ("Labour Day", "勞動節"),
+    date(2025, 5, 5): ("The Birthday of the Buddha", "佛誕"),
+    date(2025, 5, 31): ("Tuen Ng Festival", "端午節"),
+    date(2025, 7, 1): ("HKSAR Establishment Day", "香港特別行政區成立紀念日"),
+    date(2025, 10, 1): ("National Day", "國慶日"),
+    date(2025, 10, 7): ("The day following Mid-Autumn Festival", "中秋節翌日"),
+    date(2025, 10, 29): ("Chung Yeung Festival", "重陽節"),
+    date(2025, 12, 25): ("Christmas Day", "聖誕節"),
+    date(2025, 12, 26): ("The first weekday after Christmas Day", "聖誕節後第一個周日"),
+    # 2026
+    date(2026, 1, 1): ("New Year's Day", "一月一日"),
+    date(2026, 2, 17): ("Lunar New Year's Day", "農曆年初一"),
+    date(2026, 2, 18): ("The second day of Lunar New Year", "農曆年初二"),
+    date(2026, 2, 19): ("The third day of Lunar New Year", "農曆年初三"),
+    date(2026, 4, 3): ("Good Friday", "耶穌受難節"),
+    date(2026, 4, 4): ("The day following Good Friday", "耶穌受難節翌日"),
+    date(2026, 4, 6): ("The day following Ching Ming Festival", "清明節翌日"),
+    date(2026, 4, 7): ("The day following Easter Monday", "復活節星期一翌日"),
+    date(2026, 5, 1): ("Labour Day", "勞動節"),
+    date(2026, 5, 25): ("The day following the Birthday of the Buddha", "佛誕翌日"),
+    date(2026, 6, 19): ("Tuen Ng Festival", "端午節"),
+    date(2026, 7, 1): ("HKSAR Establishment Day", "香港特別行政區成立紀念日"),
+    date(2026, 9, 26): ("The day following Mid-Autumn Festival", "中秋節翌日"),
+    date(2026, 10, 1): ("National Day", "國慶日"),
+    date(2026, 10, 19): ("The day following Chung Yeung Festival", "重陽節翌日"),
+    date(2026, 12, 25): ("Christmas Day", "聖誕節"),
+    date(2026, 12, 26): ("The first weekday after Christmas Day", "聖誕節後第一個周日"),
+    # 2027
+    date(2027, 1, 1): ("New Year's Day", "一月一日"),
+    date(2027, 2, 6): ("Lunar New Year's Day", "農曆年初一"),
+    date(2027, 2, 8): ("The third day of Lunar New Year", "農曆年初三"),
+    date(2027, 2, 9): ("The fourth day of Lunar New Year", "農曆年初四"),
+    date(2027, 3, 26): ("Good Friday", "耶穌受難節"),
+    date(2027, 3, 27): ("The day following Good Friday", "耶穌受難節翌日"),
+    date(2027, 3, 29): ("Easter Monday", "復活節星期一"),
+    date(2027, 4, 5): ("Ching Ming Festival", "清明節"),
+    date(2027, 5, 1): ("Labour Day", "勞動節"),
+    date(2027, 5, 13): ("The Birthday of the Buddha", "佛誕"),
+    date(2027, 6, 9): ("Tuen Ng Festival", "端午節"),
+    date(2027, 7, 1): ("HKSAR Establishment Day", "香港特別行政區成立紀念日"),
+    date(2027, 9, 16): ("The day following Mid-Autumn Festival", "中秋節翌日"),
+    date(2027, 10, 1): ("National Day", "國慶日"),
+    date(2027, 10, 8): ("Chung Yeung Festival", "重陽節"),
+    date(2027, 12, 25): ("Christmas Day", "聖誕節"),
+    date(2027, 12, 27): ("The first weekday after Christmas Day", "聖誕節後第一個周日"),
+}
+
 URL_MPFA_EMPLOYEES = "https://www.mpfa.org.hk/en/mpf-system/mandatory-contributions/employees"
 URL_MPFA_SEP = "https://www.mpfa.org.hk/en/mpf-system/mandatory-contributions/self-employed-persons"
 URL_MPFA_INDUSTRY = "https://www.mpfa.org.hk/en/mpf-system/types-of-mpf-schemes/industry-schemes"
 URL_MPFA_OFFSETTING = "https://www.mpfa.org.hk/en/mpf-system/long-service-and-severance-payments"
 URL_MPFA_EMPLOYER_FAQ = "https://www.mpfa.org.hk/en/info-centre/faq/employer/mpf-employer"
 URL_LABOUR_ABOLITION = "https://www.op.labour.gov.hk/en/what-is-abolition.html"
+URL_LABOUR_EASYCAL_TC = "https://www.op.labour.gov.hk/tc/calculator.html"
+URL_LABOUR_EASYCAL_EN = "https://www.op.labour.gov.hk/en/calculator.html"
+URL_LABOUR_EASYCAL_SC = "https://www.op.labour.gov.hk/sc/calculator.html"
+URL_OFFSETTING_SUBSIDY_TC = "https://www.offsettingsubsidy.gov.hk/tc/"
 URL_CAP485 = "https://www.elegislation.gov.hk/hk/cap485"
 URL_CAP57 = "https://www.elegislation.gov.hk/hk/cap57"
 
@@ -154,25 +220,256 @@ def next_period(year: int, month: int) -> str:
     return f"{year:04d}-{month + 1:02d}"
 
 
+def shift_to_next_hk_business_day(target: date) -> Tuple[date, List[Tuple[str, str]]]:
+    """Shift a date forward past Saturdays, Sundays, and gazetted HK general holidays (2025-2027)."""
+    cur = target
+    reasons: List[Tuple[str, str]] = []
+    while True:
+        wd = cur.weekday()
+        if wd == 5:
+            reasons.append((f"{cur.isoformat()} is a Saturday", f"{cur.isoformat()} 為星期六"))
+            cur += timedelta(days=1)
+        elif wd == 6:
+            reasons.append((f"{cur.isoformat()} is a Sunday", f"{cur.isoformat()} 為星期日"))
+            cur += timedelta(days=1)
+        elif cur in HK_PUBLIC_HOLIDAYS:
+            en_name, zh_name = HK_PUBLIC_HOLIDAYS[cur]
+            reasons.append((f"{cur.isoformat()} is {en_name}", f"{cur.isoformat()} 為{zh_name}"))
+            cur += timedelta(days=1)
+        else:
+            break
+    return cur, reasons
+
+
 def next_contribution_due_date(period: str) -> Tuple[str, Optional[str]]:
-    """Return (YYYY-MM-10 due date, optional weekend advisory note)."""
+    """Return (nominal YYYY-MM-10 due date, optional weekend/HK-holiday shift advisory note)."""
     year, month = parse_period(period)
     due_year, due_month = (year + 1, 1) if month == 12 else (year, month + 1)
     due = date(due_year, due_month, 10)
-    weekday = due.weekday()  # 5 = Saturday, 6 = Sunday
-    if weekday == 5:
-        shifted = due + timedelta(days=2)
+    shifted, reasons = shift_to_next_hk_business_day(due)
+    if shifted != due:
+        reason_text = "; ".join(en for en, _zh in reasons)
         return (
             due.isoformat(),
-            f"{due.isoformat()} is a Saturday; statutory due date shifts to at least {shifted.isoformat()} (verify HK public holidays / gale / black rainstorm warnings).",
-        )
-    if weekday == 6:
-        shifted = due + timedelta(days=1)
-        return (
-            due.isoformat(),
-            f"{due.isoformat()} is a Sunday; statutory due date shifts to at least {shifted.isoformat()} (verify HK public holidays / gale / black rainstorm warnings).",
+            f"{reason_text}; statutory due date shifts to at least {shifted.isoformat()} (verify gale / black rainstorm warnings).",
         )
     return due.isoformat(), None
+
+
+def resolve_contribution_due_date(
+    period: str,
+    *,
+    start_date: Optional[date] = None,
+    regime: str = "regular_monthly",
+) -> Dict[str, Any]:
+    """Resolve both standard period due date and new-hire 60-day first-contribution due date.
+
+    Per MPFA rules, for regular monthly employees, the first-time contribution deadline falls on
+    the 10th day of the month AFTER the calendar month containing the 60th day of employment.
+    """
+    std_nominal_iso, _ = next_contribution_due_date(period)
+    std_nominal = date.fromisoformat(std_nominal_iso)
+    std_effective, std_reasons = shift_to_next_hk_business_day(std_nominal)
+
+    reg = (regime or "regular_monthly").strip().lower()
+    is_grace = False
+    day_60_date: Optional[date] = None
+    eff_nominal = std_nominal
+    eff_date = std_effective
+    eff_reasons = std_reasons
+
+    if reg == "regular_monthly" and start_date is not None:
+        day_60_date = start_date + timedelta(days=59)
+        day_60_period = f"{day_60_date.year:04d}-{day_60_date.month:02d}"
+        if period <= day_60_period:
+            is_grace = True
+            grace_nominal_iso, _ = next_contribution_due_date(day_60_period)
+            eff_nominal = date.fromisoformat(grace_nominal_iso)
+            eff_date, eff_reasons = shift_to_next_hk_business_day(eff_nominal)
+
+    reasons_en = [en for en, _zh in eff_reasons]
+    reasons_zh = [zh for _en, zh in eff_reasons]
+
+    note_en: Optional[str] = None
+    note_zh_hant: Optional[str] = None
+    note_zh_hans: Optional[str] = None
+    if is_grace and day_60_date is not None:
+        shift_en = f" (shifted to {eff_date.isoformat()} due to {'; '.join(reasons_en)})" if eff_date != eff_nominal else ""
+        shift_zh = f"（因{'、'.join(reasons_zh)}，順延至 {eff_date.isoformat()}）" if eff_date != eff_nominal else ""
+        note_en = (
+            f"New-hire first contribution grace applies: 60th employment day is {day_60_date.isoformat()}; "
+            f"first contribution is due by {eff_date.isoformat()}{shift_en} "
+            f"(standard {period} due date for existing staff is {std_effective.isoformat()})."
+        )
+        note_zh_hant = (
+            f"適用新員工首次供款寬限：第 60 日為 {day_60_date.isoformat()}，首次供款最遲可於 {eff_date.isoformat()} 前繳交{shift_zh}"
+            f"（一般現職員工 {period} 供款日為 {std_effective.isoformat()}）。"
+        )
+        note_zh_hans = (
+            f"适用新员工首次供款宽限：第 60 日为 {day_60_date.isoformat()}，首次供款最迟可于 {eff_date.isoformat()} 前缴交{shift_zh}"
+            f"（一般现职员工 {period} 供款日为 {std_effective.isoformat()}）。"
+        )
+    elif eff_date != eff_nominal:
+        note_en = f"{'; '.join(reasons_en)}; statutory due date shifts to {eff_date.isoformat()}."
+        note_zh_hant = f"{'、'.join(reasons_zh)}，法定供款截止日順延至 {eff_date.isoformat()}。"
+        note_zh_hans = f"{'、'.join(reasons_zh)}，法定供款截止日顺延至 {eff_date.isoformat()}。"
+
+    return {
+        "nominal_due_date": eff_nominal.isoformat(),
+        "effective_due_date": eff_date.isoformat(),
+        "standard_nominal_due_date": std_nominal.isoformat(),
+        "standard_effective_due_date": std_effective.isoformat(),
+        "is_first_contribution_grace": is_grace,
+        "day_60_date": day_60_date.isoformat() if day_60_date else None,
+        "shifted": eff_date != eff_nominal,
+        "shift_reasons_en": reasons_en,
+        "shift_reasons_zh_hant": reasons_zh,
+        "note_en": note_en,
+        "note_zh_hant": note_zh_hant,
+        "note_zh_hans": note_zh_hans,
+    }
+
+
+def _parse_non_negative_decimal(raw: Any, name: str) -> Decimal:
+    if raw is None or str(raw).strip() == "":
+        return Decimal("0.00")
+    dec = parse_hkd(raw)
+    if dec is None or dec < Decimal("0.00"):
+        raise ValueError(f"{name} must be a non-negative decimal")
+    return dec
+
+
+def calculate_voluntary_contributions(
+    relevant_income: Decimal,
+    *,
+    er_voluntary_hkd: Optional[object] = None,
+    er_voluntary_rate_pct: Optional[object] = None,
+    ee_voluntary_hkd: Optional[object] = None,
+    ee_voluntary_rate_pct: Optional[object] = None,
+    er_mandatory_hkd: Decimal = Decimal("0.00"),
+) -> Dict[str, Any]:
+    """Calculate uncapped Employer/Employee Voluntary Contributions (ERVC/EEVC)."""
+    income = round_hkd(relevant_income)
+    er_fixed = _parse_non_negative_decimal(er_voluntary_hkd, "er_voluntary_hkd")
+    er_pct = _parse_non_negative_decimal(er_voluntary_rate_pct, "er_voluntary_rate_pct")
+    ee_fixed = _parse_non_negative_decimal(ee_voluntary_hkd, "ee_voluntary_hkd")
+    ee_pct = _parse_non_negative_decimal(ee_voluntary_rate_pct, "ee_voluntary_rate_pct")
+
+    if er_fixed > 0 and er_pct > 0:
+        raise ValueError("Provide either er_voluntary_hkd or er_voluntary_rate_pct, not both.")
+    if ee_fixed > 0 and ee_pct > 0:
+        raise ValueError("Provide either ee_voluntary_hkd or ee_voluntary_rate_pct, not both.")
+
+    er_vol = round_hkd(income * er_pct / Decimal("100")) if er_pct > 0 else er_fixed
+    ee_vol = round_hkd(income * ee_pct / Decimal("100")) if ee_pct > 0 else ee_fixed
+    total_vol = er_vol + ee_vol
+
+    total_er = round_hkd(er_mandatory_hkd) + er_vol
+    tax_cap_amount = round_hkd(income * EMPLOYER_TAX_DEDUCTION_CAP_PCT / Decimal("100"))
+    exceeds_tax_cap = income > 0 and total_er > tax_cap_amount
+
+    return {
+        "employer_voluntary_hkd": f"{er_vol:.2f}",
+        "employee_voluntary_hkd": f"{ee_vol:.2f}",
+        "total_voluntary_hkd": f"{total_vol:.2f}",
+        "employer_voluntary_rate_pct": f"{er_pct:.2f}" if er_pct > 0 else None,
+        "employee_voluntary_rate_pct": f"{ee_pct:.2f}" if ee_pct > 0 else None,
+        "employer_tax_cap_15pct_hkd": f"{tax_cap_amount:.2f}",
+        "exceeds_15pct_tax_deduction_cap": exceeds_tax_cap,
+    }
+
+
+def evaluate_late_payment_surcharge(
+    *,
+    mandatory_total: Decimal,
+    effective_due_date: date,
+    payment_date: date,
+    voluntary_total: Decimal = Decimal("0.00"),
+) -> Dict[str, Any]:
+    """Compute statutory 5% MPF default surcharge on late MANDATORY contributions only."""
+    mand = round_hkd(mandatory_total)
+    vol = round_hkd(voluntary_total)
+    days_late = (payment_date - effective_due_date).days
+    is_late = days_late > 0 and mand > Decimal("0.00")
+    surcharge = round_hkd(mand * SURCHARGE_RATE) if is_late else Decimal("0.00")
+    total_payable = mand + vol + surcharge
+
+    if is_late:
+        note_en = (
+            f"Payment is {days_late} day(s) past {effective_due_date.isoformat()}. "
+            f"Statutory 5% surcharge applies to defaulted mandatory contributions (HK${surcharge:.2f}); "
+            "the full surcharge goes into the affected employee's MPF account. "
+            "Voluntary contributions are excluded from the statutory 5% surcharge. "
+            "Persistent default may trigger MPFA financial penalties (HK$5,000 or 10%, whichever is greater)."
+        )
+        note_zh_hant = (
+            f"繳款日期逾期 {days_late} 日（法定截止日 {effective_due_date.isoformat()}）。"
+            f"須就欠繳之強制性供款加付 5% 法定附加費（HK$ {surcharge:.2f}），全數撥入受影響僱員之強積金帳戶；"
+            "自願性供款不計算 5% 法定附加費。如持續拖欠，積金局亦可徵收罰款（$5,000 或欠款 10%，以較高者為準）。"
+        )
+        note_zh_hans = (
+            f"缴款日期逾期 {days_late} 日（法定截止日 {effective_due_date.isoformat()}）。"
+            f"须就欠缴之强制性供款加付 5% 法定附加费（HK$ {surcharge:.2f}），全数拨入受影响雇员之强积金账户；"
+            "自愿性供款不计算 5% 法定附加费。如持续拖欠，积金局亦可征收罚款（$5,000 或欠款 10%，以较高者为准）。"
+        )
+    else:
+        note_en = f"Payment on {payment_date.isoformat()} is on time (due {effective_due_date.isoformat()}); no late surcharge."
+        note_zh_hant = f"預計於 {payment_date.isoformat()} 繳款，符合法定截止日（{effective_due_date.isoformat()}），無須繳交附加費。"
+        note_zh_hans = f"预计于 {payment_date.isoformat()} 缴款，符合法定截止日（{effective_due_date.isoformat()}），无须缴交附加费。"
+
+    return {
+        "effective_due_date": effective_due_date.isoformat(),
+        "payment_date": payment_date.isoformat(),
+        "is_late": is_late,
+        "days_late": max(0, days_late),
+        "surcharge_rate_pct": "5.00",
+        "surcharge_hkd": f"{surcharge:.2f}",
+        "total_payable_with_surcharge_hkd": f"{total_payable:.2f}",
+        "note_en": note_en,
+        "note_zh_hant": note_zh_hant,
+        "note_zh_hans": note_zh_hans,
+    }
+
+
+_INCLUDED_INCOME_KEYS: Tuple[str, ...] = (
+    "base_salary",
+    "commission",
+    "bonus",
+    "allowances",
+    "overtime_pay",
+    "leave_pay",
+)
+_EXCLUDED_INCOME_KEYS: Tuple[str, ...] = (
+    "payment_in_lieu_of_notice",
+    "severance_payment",
+    "long_service_payment",
+)
+
+
+def compute_relevant_income_breakdown(items: Dict[str, Any]) -> Dict[str, Any]:
+    """Sum included Relevant Income items and explicitly track excluded termination payouts."""
+    included_total = Decimal("0.00")
+    excluded_total = Decimal("0.00")
+    included_items: Dict[str, str] = {}
+    excluded_items: Dict[str, str] = {}
+
+    for key in _INCLUDED_INCOME_KEYS:
+        amt = _parse_non_negative_decimal(items.get(key), key)
+        included_items[key] = f"{amt:.2f}"
+        included_total += amt
+
+    for key in _EXCLUDED_INCOME_KEYS:
+        amt = _parse_non_negative_decimal(items.get(key), key)
+        excluded_items[key] = f"{amt:.2f}"
+        excluded_total += amt
+
+    return {
+        "relevant_income_hkd": f"{round_hkd(included_total):.2f}",
+        "included_total_hkd": f"{round_hkd(included_total):.2f}",
+        "excluded_total_hkd": f"{round_hkd(excluded_total):.2f}",
+        "included_items": included_items,
+        "excluded_items": excluded_items,
+    }
 
 
 def evaluate_new_hire_holiday(
@@ -450,6 +747,8 @@ def evaluate_new_hire_enrolment(
     scheme_type: str = "master_trust",   # "master_trust" | "industry_scheme" | "orso"
     is_domestic_helper: bool = False,
     expected_duration_days: Optional[int] = None,
+    overseas_visa_months: Optional[int] = None,
+    has_overseas_retirement_scheme: bool = False,
 ) -> EnrolmentEvaluation:
     """Evaluate HK MPF enrolment eligibility, 60-day statutory deadline, and scheme regime routing."""
     cat = (employee_category or "regular").strip().lower()
@@ -498,6 +797,55 @@ def evaluate_new_hire_enrolment(
             official_sources=(URL_MPFA_EMPLOYER_FAQ, URL_CAP485),
             statutory_basis_as_of=STATUTORY_BASIS_AS_OF,
         )
+
+    if has_overseas_retirement_scheme:
+        return EnrolmentEvaluation(
+            supported=True,
+            enrolment_required=False,
+            recommended_regime="exempt_overseas_retirement_scheme",
+            scheme_type=scheme,
+            employee_category=cat,
+            start_date=start_date,
+            enrolment_deadline=None,
+            days_until_deadline=None,
+            deadline_status="not_applicable",
+            holiday=None,
+            reasons=(
+                "Overseas expatriates entering Hong Kong for employment who are members of an overseas provident, pension, retirement, or superannuation scheme are exempt under Cap. 485 s.4(3).",
+            ),
+            checklist=(
+                "Keep supporting proof of active membership in the overseas retirement scheme and Section 11 Immigration entry permit.",
+                "If overseas scheme coverage ends while working in Hong Kong, enrol within 60 days.",
+            ),
+            official_sources=(URL_MPFA_EMPLOYER_FAQ, URL_CAP485),
+            statutory_basis_as_of=STATUTORY_BASIS_AS_OF,
+        )
+
+    if overseas_visa_months is not None:
+        if not isinstance(overseas_visa_months, int) or isinstance(overseas_visa_months, bool) or overseas_visa_months < 1:
+            raise ValueError("overseas_visa_months must be an integer >= 1")
+        if overseas_visa_months <= 13:
+            return EnrolmentEvaluation(
+                supported=True,
+                enrolment_required=False,
+                recommended_regime="exempt_overseas_13_months",
+                scheme_type=scheme,
+                employee_category=cat,
+                start_date=start_date,
+                enrolment_deadline=None,
+                days_until_deadline=None,
+                deadline_status="not_applicable",
+                holiday=None,
+                reasons=(
+                    f"Expatriate with permitted immigration stay of {overseas_visa_months} month(s) (<= 13 months) is statutorily exempt under Cap. 485 s.4(3).",
+                ),
+                checklist=(
+                    "Verify the 13-month limit against the Immigration Department visa/permit (NOT the employment contract length).",
+                    "If the visa is later extended past 13 months total stay (without an overseas retirement scheme), enrolment becomes mandatory within 60 days after day 1 past 13 months.",
+                ),
+                official_sources=(URL_MPFA_EMPLOYER_FAQ, URL_CAP485),
+                statutory_basis_as_of=STATUTORY_BASIS_AS_OF,
+            )
 
     if age is not None and (age < 18 or age >= 65):
         return EnrolmentEvaluation(
@@ -679,6 +1027,37 @@ def evaluate_employee_termination(
             final_pay_exclusions=(),
             checklist=("Consult your ORSO scheme administrator directly.",),
             official_sources=(URL_LABOUR_ABOLITION, URL_CAP57),
+            statutory_basis_as_of=STATUTORY_BASIS_AS_OF,
+        )
+
+    employment_days = (termination_date - start_date).days + 1
+    if scheme != "orso" and cat == "regular" and employment_days < 60:
+        return TerminationEvaluation(
+            supported=True,
+            scheme_type=scheme,
+            employee_category=cat,
+            start_date=start_date,
+            termination_date=termination_date,
+            reporting_required_to_empf=False,
+            reporting_deadline=None,
+            reporting_deadline_note=(
+                f"Regular employee served {employment_days} calendar day(s) (< 60 days): no mandatory MPF is payable by either employer or employee, and no eMPF termination notice is needed unless previously enrolled."
+            ),
+            offsetting_transition_status="under_60_days_exempt",
+            offsetting_summary=(
+                f"Total continuous employment is {employment_days} calendar day(s), below the 60-day threshold for regular employees. "
+                "Neither employer nor employee owes mandatory MPF contributions (note: catering/construction casual workers still owe from Day 1)."
+            ),
+            final_pay_exclusions=(
+                "Payment in lieu of notice (代通知金) — EXCLUDED from Relevant Income",
+                "Statutory Severance Payment (遣散費) under Cap. 57 — EXCLUDED from Relevant Income",
+                "Statutory Long Service Payment (長期服務金) under Cap. 57 — EXCLUDED from Relevant Income",
+            ),
+            checklist=(
+                "Confirm the employee was not already enrolled into eMPF voluntarily or under an earlier continuous contract.",
+                "Retain start date and last employment date records for statutory audit proof.",
+            ),
+            official_sources=(URL_MPFA_EMPLOYER_FAQ, URL_CAP485),
             statutory_basis_as_of=STATUTORY_BASIS_AS_OF,
         )
 

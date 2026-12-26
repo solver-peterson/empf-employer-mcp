@@ -74,6 +74,24 @@ class TestCLIAndAdapters(unittest.TestCase):
         self.assertEqual(term.returncode, 0, term.stderr)
         self.assertEqual(json.loads(term.stdout)["offsetting_transition_status"], "split_pre_and_post_transition")
 
+        pg = self._run_py(
+            "-m",
+            "empf_employer",
+            "portal-guide",
+            "--scenario",
+            "monthly_contribution",
+            "--income",
+            "20000",
+            "--start-date",
+            "2026-01-16",
+            "--period",
+            "2026-02",
+        )
+        self.assertEqual(pg.returncode, 0, pg.stderr)
+        pg_data = json.loads(pg.stdout)
+        self.assertTrue(pg_data["ok"])
+        self.assertTrue({e["field_key"]: e for e in pg_data["field_entries"]}["eemc"]["leave_blank"])
+
     def test_backward_compatible_script_wrappers(self) -> None:
         p1 = self._run_py(
             "scripts/mpf_validator.py",

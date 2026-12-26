@@ -38,6 +38,7 @@ class TestMCPServer(unittest.TestCase):
                 "calculate_mpf",
                 "check_new_hire_enrolment",
                 "check_employee_termination",
+                "get_portal_entry_guide",
                 "validate_payroll_csv",
                 "export_normalized_payroll_csv",
                 "inspect_template_headers",
@@ -49,6 +50,9 @@ class TestMCPServer(unittest.TestCase):
                 "search_employer_knowledge",
             ],
         )
+        for tool in listed["result"]["tools"]:
+            self.assertIn("outputSchema", tool)
+            self.assertEqual(tool["outputSchema"]["type"], "object")
 
         res_list = handle_request({"jsonrpc": "2.0", "id": 20, "method": "resources/list"})
         uris = [r["uri"] for r in res_list["result"]["resources"]]
@@ -82,6 +86,10 @@ class TestMCPServer(unittest.TestCase):
         )
         self.assertFalse(resp["result"]["isError"])
         data = json.loads(resp["result"]["content"][0]["text"])
+        self.assertEqual(resp["result"]["structuredContent"], data)
+        self.assertEqual(data["contribution_due_date"], "2026-04-10")
+        self.assertTrue(data["is_first_contribution_grace"])
+        self.assertEqual(data["standard_period_due_date"], "2026-03-10")
         self.assertEqual(data["employer_mandatory_hkd"], "1000.00")
         self.assertEqual(data["employee_mandatory_hkd"], "0.00")
         self.assertEqual(data["band"], "new_hire_contribution_holiday")
@@ -119,6 +127,7 @@ class TestMCPServer(unittest.TestCase):
             }
         )
         self.assertTrue(bad_exp["result"]["isError"])
+        self.assertNotIn("structuredContent", bad_exp["result"])
 
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "norm.csv"
@@ -363,6 +372,79 @@ class TestMCPServer(unittest.TestCase):
         self.assertFalse(term["result"]["isError"])
         term_data = json.loads(term["result"]["content"][0]["text"])
         self.assertEqual(term_data["offsetting_transition_status"], "split_pre_and_post_transition")
+
+    def test_get_portal_entry_guide_all_scenarios(self) -> None:
+        m = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 50,
+                "method": "tools/call",
+                "params": {
+                    "name": "get_portal_entry_guide",
+                    "arguments": {
+                        "scenario": "monthly_contribution",
+                        "relevant_income_hkd": "20000",
+                        "start_date": "2026-01-16",
+                        "period": "2026-02",
+                    },
+                },
+            }
+        )
+        self.assertFalse(m["result"]["isError"])
+        m_data = m["result"]["structuredContent"]
+        self.assertEqual(m_data, json.loads(m["result"]["content"][0]["text"]))
+        by_key = {item["field_key"]: item for item in m_data["field_entries"]}
+        self.assertTrue(by_key["eemc"]["leave_blank"])
+
+        nh = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 51,
+                "method": "tools/call",
+                "params": {
+                    "name": "get_portal_entry_guide",
+                    "arguments": {
+                        "scenario": "new_hire_enrolment",
+                        "start_date": "2026-01-16",
+                        "as_of_date": "2026-03-10",
+                    },
+                },
+            }
+        )
+        self.assertFalse(nh["result"]["isError"])
+        self.assertEqual(nh["result"]["structuredContent"]["portal_path"]["zh_hant"], "管理僱員 › 加入新僱員")
+
+        tm = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 52,
+                "method": "tools/call",
+                "params": {
+                    "name": "get_portal_entry_guide",
+                    "arguments": {
+                        "scenario": "employee_termination",
+                        "start_date": "2022-01-01",
+                        "termination_date": "2026-12-20",
+                    },
+                },
+            }
+        )
+        self.assertFalse(tm["result"]["isError"])
+        self.assertEqual(tm["result"]["structuredContent"]["portal_path"]["zh_hant"], "管理僱員 › 終止僱員受僱")
+
+        bad = handle_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 53,
+                "method": "tools/call",
+                "params": {
+                    "name": "get_portal_entry_guide",
+                    "arguments": {"scenario": "invalid"},
+                },
+            }
+        )
+        self.assertTrue(bad["result"]["isError"])
+        self.assertNotIn("structuredContent", bad["result"])
 
     def test_jsonrpc_protocol_error_codes(self) -> None:
         self.assertEqual(handle_request("not-a-dict")["error"]["code"], -32600)
