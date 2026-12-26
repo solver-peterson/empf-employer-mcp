@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.solver-peterson/empf-employer-mcp",
+  "title": "Hong Kong eMPF Employer Compliance MCP",
+  "description": "Hong Kong MPF employer calculator, 60-day enrolment, termination & 2025 offsetting MCP (Zero-PII).",
+  "version": "0.7.0",
+  "websiteUrl": "https://empf.mywealth.work/",
+  "repository": {
+    "url": "https://github.com/solver-peterson/empf-employer-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://empf.mywealth.work/mcp/employer"
+    }
+  ]
+}
